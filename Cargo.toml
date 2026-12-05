@@ -1,0 +1,23 @@
+[package]
+name = "sysdynamincs-craft"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+authors = ["SysDynamincsCraft contributors"]
+description = "Laboratorio interactivo de sistemas dinámicos de segundo orden"
+repository = "https://github.com/fernandezangjesus2908/SysDynamincsCraft"
+
+[[bin]]
+name = "sysdynamincs-craft"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.32.3", default-features = false, features = ["glow", "default_fonts", "wayland", "x11"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
