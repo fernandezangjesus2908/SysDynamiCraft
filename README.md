@@ -16,7 +16,7 @@ validaciones numéricas de los mismos modelos.
 No usa webview, no necesita conexión a internet y no requiere Julia ni Rust para
 ejecutarse desde una AppImage o un EXE ya compilados.
 
-// Imagen
+<img width="1280" height="760" alt="image" src="https://github.com/user-attachments/assets/e5df0185-061f-4235-a869-5a4628ada04f" />
 
 ## Laboratorios
 
