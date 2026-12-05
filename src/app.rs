@@ -3,11 +3,12 @@
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Align, Align2, Button, Color32, CornerRadius, Frame, Id, Layout, Margin, Rect,
-    RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
+    self, Align, Align2, Button, Color32, CornerRadius, Frame, Id, Layout, Margin, Rect, RichText,
+    Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
 };
 
 use crate::analysis::Analysis;
+use crate::systems::fluid::{FluidKind, FluidSystem};
 use crate::systems::mas::MasSystem;
 use crate::systems::motor::MotorSystem;
 use crate::systems::rlc::RlcSystem;
@@ -16,6 +17,7 @@ use crate::theme::*;
 use crate::ui::analysis_panel::{draw_analysis_panel, AnalysisView};
 use crate::ui::animation;
 use crate::ui::controls::draw_controls;
+use crate::ui::dragdrop::DraggedComponent;
 use crate::ui::plotting::{self, ScopeStyle};
 
 const SIM_HZ: f64 = 6000.0;
@@ -26,6 +28,9 @@ pub struct SysDynamicsApp {
     rlc: RlcSystem,
     mas: MasSystem,
     motor: MotorSystem,
+    pneumatic: FluidSystem,
+    hydraulic: FluidSystem,
+    launcher: bool,
     playing: bool,
     speed: f64,
     time_window: f64,
@@ -39,18 +44,31 @@ pub struct SysDynamicsApp {
 }
 
 impl SysDynamicsApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, lab: Lab) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, lab: Option<Lab>) -> Self {
         install_fonts(&cc.egui_ctx);
         apply_style(&cc.egui_ctx);
         let rlc = RlcSystem::new();
         let mas = MasSystem::new();
         let motor = MotorSystem::new();
-        let order = rlc.order();
+        let pneumatic = FluidSystem::new(FluidKind::Pneumatic);
+        let hydraulic = FluidSystem::new(FluidKind::Hydraulic);
+        let launcher = lab.is_none();
+        let lab = lab.unwrap_or(Lab::Rlc);
+        let order = match lab {
+            Lab::Rlc => rlc.order(),
+            Lab::Mas => mas.order(),
+            Lab::Motor => motor.order(),
+            Lab::Pneumatic => pneumatic.order(),
+            Lab::Hydraulic => hydraulic.order(),
+        };
         Self {
             lab,
             rlc,
             mas,
             motor,
+            pneumatic,
+            hydraulic,
+            launcher,
             playing: true,
             speed: 1.0,
             time_window: 8.0,
@@ -64,11 +82,147 @@ impl SysDynamicsApp {
         }
     }
 
+    fn draw_launcher(&mut self, ctx: &egui::Context) {
+        let mut chosen = None;
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(BG).inner_margin(Margin::same(26)))
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("launcher-scroll")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            let (logo_rect, _) =
+                                ui.allocate_exact_size(Vec2::splat(58.0), Sense::hover());
+                            draw_logo(ui.painter(), logo_rect);
+                            ui.add_space(8.0);
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 1.0;
+                                ui.label(
+                                    RichText::new("SysDynamincsCraft")
+                                        .font(semi(28.0))
+                                        .color(TEXT),
+                                );
+                                ui.label(
+                                    RichText::new(
+                                        "LABORATORIO INTERACTIVO DE SISTEMAS DINÁMICOS",
+                                    )
+                                    .font(semi(9.0))
+                                    .color(MUTED)
+                                    .extra_letter_spacing(1.4),
+                                );
+                            });
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                badge(
+                                    ui,
+                                    concat!("v", env!("CARGO_PKG_VERSION")),
+                                    ACCENT,
+                                    ACCENT_DEEP,
+                                );
+                                badge(ui, "RUST · EGUI", CYAN, CYAN_DEEP);
+                                badge(ui, "5 LABORATORIOS", VIOLET, VIOLET_DEEP);
+                            });
+                        });
+                        ui.add_space(18.0);
+                        ui.label(
+                            RichText::new("Elige el tipo de sistema")
+                                .font(semi(20.0))
+                                .color(TEXT),
+                        );
+                        ui.label(
+                            RichText::new(
+                                "Cada laboratorio simula un modelo físico, calcula su función de transferencia y permite construir el sistema arrastrando componentes sobre el lienzo.",
+                            )
+                            .size(11.2)
+                            .color(MUTED),
+                        );
+                        ui.add_space(12.0);
+
+                        let width = ui.available_width();
+                        let columns = if width > 1050.0 { 3 } else { 2 };
+                        let card_w = ((width - (columns as f32 - 1.0) * 12.0)
+                            / columns as f32)
+                            .clamp(300.0, 470.0);
+                        for row_start in (0..Lab::ALL.len()).step_by(columns) {
+                            ui.horizontal(|ui| {
+                                for &lab in Lab::ALL
+                                    .iter()
+                                    .skip(row_start)
+                                    .take(columns)
+                                {
+                                    if launcher_card(ui, lab, card_w).clicked() {
+                                        chosen = Some(lab);
+                                    }
+                                    ui.add_space(2.0);
+                                }
+                            });
+                            ui.add_space(10.0);
+                        }
+
+                        ui.add_space(4.0);
+                        Frame::new()
+                            .fill(CARD)
+                            .corner_radius(12)
+                            .stroke(Stroke::new(1.0_f32, BORDER))
+                            .inner_margin(Margin::same(14))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new("CÓMO EMPEZAR")
+                                            .font(semi(9.4))
+                                            .color(ACCENT)
+                                            .extra_letter_spacing(1.0),
+                                    );
+                                    ui.label(
+                                        RichText::new(
+                                            "1. Elige un sistema · 2. Arrastra un componente al lienzo · 3. Ajusta la excitación y los parámetros · 4. Revisa el análisis dinámico",
+                                        )
+                                        .size(10.3)
+                                        .color(TEXT_SOFT),
+                                    );
+                                });
+                                ui.add_space(3.0);
+                                ui.label(
+                                    RichText::new(
+                                        "Atajos: 1–5 abren un laboratorio · H vuelve al inicio · Espacio pausa · R reinicia. También puedes abrir directamente con --lab rlc|mas|motor|neumatico|hidraulico.",
+                                    )
+                                    .size(9.2)
+                                    .color(FAINT),
+                                );
+                            });
+                    });
+            });
+
+        if let Some(lab) = chosen {
+            self.switch_lab(lab);
+            return;
+        }
+        let picked = ctx.input(|i| {
+            [
+                (egui::Key::Num1, Lab::Rlc),
+                (egui::Key::Num2, Lab::Mas),
+                (egui::Key::Num3, Lab::Motor),
+                (egui::Key::Num4, Lab::Pneumatic),
+                (egui::Key::Num5, Lab::Hydraulic),
+            ]
+            .iter()
+            .find(|(key, _)| i.key_pressed(*key))
+            .map(|(_, lab)| *lab)
+        });
+        if let Some(lab) = picked {
+            self.switch_lab(lab);
+        }
+    }
+
     fn active_time(&self) -> f64 {
         match self.lab {
             Lab::Rlc => self.rlc.sim.time,
             Lab::Mas => self.mas.sim.time,
             Lab::Motor => self.motor.sim.time,
+            Lab::Pneumatic => self.pneumatic.sim.time,
+            Lab::Hydraulic => self.hydraulic.sim.time,
         }
     }
 
@@ -77,6 +231,8 @@ impl SysDynamicsApp {
             Lab::Rlc => self.rlc.order(),
             Lab::Mas => self.mas.order(),
             Lab::Motor => self.motor.order(),
+            Lab::Pneumatic => self.pneumatic.order(),
+            Lab::Hydraulic => self.hydraulic.order(),
         }
     }
 
@@ -85,6 +241,8 @@ impl SysDynamicsApp {
             Lab::Rlc => &self.rlc.model.analysis,
             Lab::Mas => &self.mas.model.analysis,
             Lab::Motor => &self.motor.model.analysis,
+            Lab::Pneumatic => &self.pneumatic.model.analysis,
+            Lab::Hydraulic => &self.hydraulic.model.analysis,
         }
     }
 
@@ -93,6 +251,8 @@ impl SysDynamicsApp {
             Lab::Rlc => &self.rlc.sim.trace,
             Lab::Mas => &self.mas.sim.trace,
             Lab::Motor => &self.motor.sim.trace,
+            Lab::Pneumatic => &self.pneumatic.sim.trace,
+            Lab::Hydraulic => &self.hydraulic.sim.trace,
         }
     }
 
@@ -102,6 +262,8 @@ impl SysDynamicsApp {
             Lab::Rlc => self.rlc.refresh(ts, false),
             Lab::Mas => self.mas.refresh(ts, false),
             Lab::Motor => self.motor.refresh(ts, false),
+            Lab::Pneumatic => self.pneumatic.refresh(ts, false),
+            Lab::Hydraulic => self.hydraulic.refresh(ts, false),
         }
     }
 
@@ -110,11 +272,20 @@ impl SysDynamicsApp {
             Lab::Rlc => self.rlc.reset(),
             Lab::Mas => self.mas.reset(),
             Lab::Motor => self.motor.reset(),
+            Lab::Pneumatic => self.pneumatic.reset(),
+            Lab::Hydraulic => self.hydraulic.reset(),
         }
         self.accumulator = 0.0;
     }
 
     fn switch_lab(&mut self, lab: Lab) {
+        let was_launcher = self.launcher;
+        self.launcher = false;
+        if was_launcher {
+            self.playing = true;
+            self.last_tick = Instant::now();
+            self.accumulator = 0.0;
+        }
         if self.lab != lab {
             self.lab = lab;
             self.accumulator = 0.0;
@@ -122,6 +293,50 @@ impl SysDynamicsApp {
             self.toast = Some((
                 format!("{} · modelo de orden {}", lab.title(), self.active_order()),
                 Instant::now() + Duration::from_millis(1500),
+            ));
+        }
+    }
+
+    fn open_launcher(&mut self) {
+        self.launcher = true;
+        self.playing = false;
+        self.accumulator = 0.0;
+        self.last_tick = Instant::now();
+    }
+
+    /// Aplica un componente soltado sobre el lienzo del sistema activo.
+    fn apply_drop(&mut self, component: DraggedComponent) {
+        let (added, label) = match (self.lab, component) {
+            (Lab::Rlc, DraggedComponent::RlcStage) => (self.rlc.add_stage(), "célula L–C"),
+            (Lab::Mas, DraggedComponent::MasMass) => (self.mas.add_mass(), "masa acoplada"),
+            (Lab::Motor, DraggedComponent::MotorFlywheel) => {
+                (self.motor.attach_load(), "volante flexible")
+            }
+            (Lab::Pneumatic, DraggedComponent::PneumaticStage) => {
+                (self.pneumatic.add_stage(), "etapa neumática")
+            }
+            (Lab::Hydraulic, DraggedComponent::HydraulicStage) => {
+                (self.hydraulic.add_stage(), "etapa hidráulica")
+            }
+            _ => {
+                self.toast = Some((
+                    "Ese componente pertenece a otro laboratorio".to_string(),
+                    Instant::now() + Duration::from_millis(2200),
+                ));
+                return;
+            }
+        };
+        if added {
+            let order = self.active_order();
+            self.last_order = order;
+            self.toast = Some((
+                format!("{label} añadida · nuevo orden {order}"),
+                Instant::now() + Duration::from_millis(2200),
+            ));
+        } else {
+            self.toast = Some((
+                format!("No se puede añadir más: límite del modelo alcanzado ({label})"),
+                Instant::now() + Duration::from_millis(2400),
             ));
         }
     }
@@ -144,6 +359,8 @@ impl SysDynamicsApp {
                 Lab::Rlc => self.rlc.advance(SIM_STEP),
                 Lab::Mas => self.mas.advance(SIM_STEP),
                 Lab::Motor => self.motor.advance(SIM_STEP),
+                Lab::Pneumatic => self.pneumatic.advance(SIM_STEP),
+                Lab::Hydraulic => self.hydraulic.advance(SIM_STEP),
             }
         }
     }
@@ -152,13 +369,16 @@ impl SysDynamicsApp {
         if ctx.wants_keyboard_input() {
             return;
         }
-        let (space, reset, one, two, three) = ctx.input(|i| {
+        let (space, reset, home, one, two, three, four, five) = ctx.input(|i| {
             (
                 i.key_pressed(egui::Key::Space),
                 i.key_pressed(egui::Key::R),
+                i.key_pressed(egui::Key::H),
                 i.key_pressed(egui::Key::Num1),
                 i.key_pressed(egui::Key::Num2),
                 i.key_pressed(egui::Key::Num3),
+                i.key_pressed(egui::Key::Num4),
+                i.key_pressed(egui::Key::Num5),
             )
         });
         if space {
@@ -168,6 +388,10 @@ impl SysDynamicsApp {
         if reset {
             self.reset_active();
         }
+        if home {
+            self.open_launcher();
+            return;
+        }
         if one {
             self.switch_lab(Lab::Rlc);
         }
@@ -176,6 +400,12 @@ impl SysDynamicsApp {
         }
         if three {
             self.switch_lab(Lab::Motor);
+        }
+        if four {
+            self.switch_lab(Lab::Pneumatic);
+        }
+        if five {
+            self.switch_lab(Lab::Hydraulic);
         }
     }
 
@@ -217,10 +447,22 @@ impl SysDynamicsApp {
                         ui.cursor().min + Vec2::new(0.0, 5.0),
                         Vec2::new(1.0, 28.0),
                     );
-                    ui.painter().rect_filled(sep_rect, CornerRadius::ZERO, BORDER);
+                    ui.painter()
+                        .rect_filled(sep_rect, CornerRadius::ZERO, BORDER);
                     ui.add_space(4.0);
 
-                    for (lab, _key) in [(Lab::Rlc, "1"), (Lab::Mas, "2"), (Lab::Motor, "3")] {
+                    if home_button(ui).clicked() {
+                        self.open_launcher();
+                    }
+                    ui.add_space(2.0);
+
+                    for (lab, _key) in [
+                        (Lab::Rlc, "1"),
+                        (Lab::Mas, "2"),
+                        (Lab::Motor, "3"),
+                        (Lab::Pneumatic, "4"),
+                        (Lab::Hydraulic, "5"),
+                    ] {
                         if lab_tab(ui, lab, self.lab, _key).clicked() {
                             self.switch_lab(lab);
                         }
@@ -252,11 +494,7 @@ impl SysDynamicsApp {
                                 }
                             }
                         });
-                    ui.label(
-                        RichText::new("VEL.")
-                            .font(semi(7.2))
-                            .color(FAINT),
-                    );
+                    ui.label(RichText::new("VEL.").font(semi(7.2)).color(FAINT));
 
                     // Empuja el reloj y el indicador en vivo al extremo derecho.
                     let remaining = ui.available_width();
@@ -367,12 +605,14 @@ impl SysDynamicsApp {
                             &mut self.rlc,
                             &mut self.mas,
                             &mut self.motor,
+                            &mut self.pneumatic,
+                            &mut self.hydraulic,
                         );
                         new_order = self.active_order();
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(
-                                "Atajos: Espacio pausa · R reinicia · 1/2/3 cambia de sistema",
+                                "Arrastra los componentes al lienzo · Espacio pausa · R reinicia · 1–5 cambia de sistema · H inicio",
                             )
                             .size(8.5)
                             .color(FAINT),
@@ -382,10 +622,7 @@ impl SysDynamicsApp {
 
         if new_order != self.last_order {
             self.toast = Some((
-                format!(
-                    "Modelo actualizado · la TF pasa a orden {}",
-                    new_order
-                ),
+                format!("Modelo actualizado · la TF pasa a orden {}", new_order),
                 Instant::now() + Duration::from_millis(2100),
             ));
             self.last_order = new_order;
@@ -398,6 +635,8 @@ impl SysDynamicsApp {
         let rlc_analysis = &self.rlc.model.analysis;
         let mas_analysis = &self.mas.model.analysis;
         let motor_analysis = &self.motor.model.analysis;
+        let pneumatic_analysis = &self.pneumatic.model.analysis;
+        let hydraulic_analysis = &self.hydraulic.model.analysis;
         egui::SidePanel::right("analysis-panel")
             .exact_width(456.0)
             .resizable(false)
@@ -411,6 +650,8 @@ impl SysDynamicsApp {
                 Lab::Rlc => draw_analysis_panel(ui, lab, rlc_analysis, analysis_view),
                 Lab::Mas => draw_analysis_panel(ui, lab, mas_analysis, analysis_view),
                 Lab::Motor => draw_analysis_panel(ui, lab, motor_analysis, analysis_view),
+                Lab::Pneumatic => draw_analysis_panel(ui, lab, pneumatic_analysis, analysis_view),
+                Lab::Hydraulic => draw_analysis_panel(ui, lab, hydraulic_analysis, analysis_view),
             });
     }
 
@@ -424,10 +665,13 @@ impl SysDynamicsApp {
         let rlc = &self.rlc;
         let mas = &self.mas;
         let motor = &self.motor;
+        let pneumatic = &self.pneumatic;
+        let hydraulic = &self.hydraulic;
         let trace = self.active_trace();
         let mut window = self.time_window;
         let mut show_input_local = self.show_input;
         let mut toast = self.toast.clone();
+        let mut drop_response: Option<egui::Response> = None;
         let pulse = (ctx.input(|i| i.time) * 2.0).sin() as f32 * 0.5 + 0.5;
 
         egui::CentralPanel::default()
@@ -438,7 +682,7 @@ impl SysDynamicsApp {
                 let anim_h = ((avail - gap) * 0.575).clamp(310.0, 570.0);
                 let scope_h = (avail - gap - anim_h).max(238.0);
 
-                match lab {
+                drop_response = Some(match lab {
                     Lab::Rlc => draw_animation_card(
                         ui,
                         anim_h,
@@ -472,7 +716,29 @@ impl SysDynamicsApp {
                             animation::draw_motor(ui, rect, motor, &motor.model.analysis);
                         },
                     ),
-                }
+                    Lab::Pneumatic => draw_animation_card(
+                        ui,
+                        anim_h,
+                        lab,
+                        &pneumatic.model.analysis,
+                        playing,
+                        pulse,
+                        |ui, rect| {
+                            animation::draw_fluid(ui, rect, pneumatic, &pneumatic.model.analysis);
+                        },
+                    ),
+                    Lab::Hydraulic => draw_animation_card(
+                        ui,
+                        anim_h,
+                        lab,
+                        &hydraulic.model.analysis,
+                        playing,
+                        pulse,
+                        |ui, rect| {
+                            animation::draw_fluid(ui, rect, hydraulic, &hydraulic.model.analysis);
+                        },
+                    ),
+                });
                 ui.add_space(gap);
                 draw_scope_card(
                     ui,
@@ -492,6 +758,12 @@ impl SysDynamicsApp {
         self.time_window = window;
         self.show_input = show_input_local;
 
+        if let Some(response) = drop_response {
+            if let Some(component) = response.dnd_release_payload::<DraggedComponent>() {
+                self.apply_drop(*component);
+            }
+        }
+
         if let Some((text, until)) = toast.take() {
             if Instant::now() < until {
                 toast_overlay(ctx, &text);
@@ -509,6 +781,12 @@ impl eframe::App for SysDynamicsApp {
         if wall_dt > 1e-5 {
             let inst = 1.0 / wall_dt;
             self.fps = self.fps * 0.92 + inst as f32 * 0.08;
+        }
+
+        if self.launcher {
+            self.draw_launcher(ctx);
+            ctx.request_repaint_after(Duration::from_millis(120));
+            return;
         }
 
         self.handle_shortcuts(ctx);
@@ -531,21 +809,303 @@ impl eframe::App for SysDynamicsApp {
 // Cabecera
 // ---------------------------------------------------------------------------
 
+fn home_button(ui: &mut Ui) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(34.0, 36.0), Sense::click());
+    let hovered = response.hovered();
+    if hovered {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(8), CARD_ALT);
+    }
+    let c = rect.center();
+    let color = if hovered { ACCENT } else { MUTED };
+    // Tejado.
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![
+            egui::pos2(c.x - 8.0, c.y - 1.0),
+            egui::pos2(c.x, c.y - 8.0),
+            egui::pos2(c.x + 8.0, c.y - 1.0),
+        ],
+        Color32::TRANSPARENT,
+        Stroke::new(1.4_f32, color),
+    ));
+    ui.painter().line_segment(
+        [
+            egui::pos2(c.x - 6.0, c.y - 1.0),
+            egui::pos2(c.x - 6.0, c.y + 7.0),
+        ],
+        Stroke::new(1.4_f32, color),
+    );
+    ui.painter().line_segment(
+        [
+            egui::pos2(c.x + 6.0, c.y - 1.0),
+            egui::pos2(c.x + 6.0, c.y + 7.0),
+        ],
+        Stroke::new(1.4_f32, color),
+    );
+    ui.painter().line_segment(
+        [
+            egui::pos2(c.x - 6.0, c.y + 7.0),
+            egui::pos2(c.x + 6.0, c.y + 7.0),
+        ],
+        Stroke::new(1.4_f32, color),
+    );
+    ui.painter().rect_filled(
+        Rect::from_center_size(egui::pos2(c.x, c.y + 3.0), Vec2::new(4.0, 7.0)),
+        CornerRadius::same(1),
+        color,
+    );
+    if hovered {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response.on_hover_text("Volver al menú de inicio (H)")
+}
+
+fn launcher_card(ui: &mut Ui, lab: Lab, width: f32) -> egui::Response {
+    let height = 198.0;
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+    let color = lab_color(lab);
+    let hovered = response.hovered();
+    let fill = if hovered { CARD_STRONG } else { CARD };
+    let stroke = if hovered {
+        color.gamma_multiply(0.8)
+    } else {
+        BORDER
+    };
+    paint_card(ui.painter(), rect, fill, stroke);
+    if hovered {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(14), color.gamma_multiply(0.035));
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+
+    let icon_rect = Rect::from_min_size(rect.min + Vec2::new(16.0, 16.0), Vec2::splat(50.0));
+    ui.painter().rect_filled(
+        icon_rect,
+        CornerRadius::same(11),
+        color.gamma_multiply(0.09),
+    );
+    ui.painter().rect_stroke(
+        icon_rect,
+        CornerRadius::same(11),
+        Stroke::new(1.0_f32, color.gamma_multiply(0.35)),
+        StrokeKind::Inside,
+    );
+    draw_lab_icon(ui.painter(), icon_rect.shrink(8.0), lab, color);
+
+    ui.painter().text(
+        rect.min + Vec2::new(78.0, 20.0),
+        Align2::LEFT_TOP,
+        lab.title(),
+        semi(16.5),
+        TEXT,
+    );
+    ui.painter().text(
+        rect.min + Vec2::new(78.0, 42.0),
+        Align2::LEFT_TOP,
+        lab.subtitle(),
+        FontId::new(9.2, egui::FontFamily::Monospace),
+        color,
+    );
+    let desc = ui.painter().layout(
+        lab.description().to_string(),
+        FontId::new(10.4, egui::FontFamily::Proportional),
+        MUTED,
+        width - 34.0,
+    );
+    ui.painter()
+        .galley(rect.min + Vec2::new(17.0, 82.0), desc, MUTED);
+
+    let badge_y = rect.bottom() - 43.0;
+    let mut bx = rect.left() + 16.0;
+    for (text, c) in [
+        (
+            format!(
+                "ORDEN {}",
+                match lab {
+                    Lab::Rlc | Lab::Mas | Lab::Motor => 2,
+                    Lab::Pneumatic | Lab::Hydraulic => 2,
+                }
+            ),
+            color,
+        ),
+        ("DRAG & DROP".to_string(), CYAN),
+        ("ANÁLISIS".to_string(), VIOLET),
+    ] {
+        let galley = ui.painter().layout_no_wrap(text, semi(8.2), c);
+        let r = Rect::from_min_size(
+            egui::pos2(bx, badge_y),
+            galley.size() + Vec2::new(13.0, 5.0),
+        );
+        ui.painter()
+            .rect_filled(r, CornerRadius::same(20), c.gamma_multiply(0.08));
+        ui.painter().galley(r.min + Vec2::new(6.5, 2.5), galley, c);
+        bx = r.right() + 6.0;
+    }
+    ui.painter().text(
+        rect.right_bottom() - Vec2::new(17.0, 21.0),
+        Align2::RIGHT_BOTTOM,
+        "ABRIR  →",
+        semi(10.0),
+        if hovered { color } else { FAINT },
+    );
+    response.on_hover_text(format!("Abrir {}", lab.title()))
+}
+
+fn draw_lab_icon(painter: &egui::Painter, rect: Rect, lab: Lab, color: Color32) {
+    let c = rect.center();
+    match lab {
+        Lab::Rlc => {
+            painter.line_segment(
+                [
+                    egui::pos2(rect.left(), c.y),
+                    egui::pos2(rect.left() + 8.0, c.y),
+                ],
+                Stroke::new(1.4_f32, color),
+            );
+            let mut pts = vec![egui::pos2(rect.left() + 8.0, c.y)];
+            for k in 0..3 {
+                let x = rect.left() + 8.0 + k as f32 * 6.0;
+                pts.push(egui::pos2(x + 3.0, c.y - 5.0));
+                pts.push(egui::pos2(x + 6.0, c.y + 5.0));
+            }
+            pts.push(egui::pos2(rect.left() + 28.0, c.y));
+            painter.add(egui::Shape::line(pts, Stroke::new(1.3_f32, color)));
+            painter.line_segment(
+                [
+                    egui::pos2(rect.left() + 28.0, c.y),
+                    egui::pos2(rect.left() + 34.0, c.y),
+                ],
+                Stroke::new(1.4_f32, color),
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(rect.left() + 34.0, c.y - 7.0),
+                    egui::pos2(rect.left() + 34.0, c.y + 7.0),
+                ],
+                Stroke::new(1.8_f32, color),
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(rect.left() + 38.0, c.y - 7.0),
+                    egui::pos2(rect.left() + 38.0, c.y + 7.0),
+                ],
+                Stroke::new(1.8_f32, color),
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(rect.left() + 38.0, c.y),
+                    egui::pos2(rect.right(), c.y),
+                ],
+                Stroke::new(1.4_f32, color),
+            );
+        }
+        Lab::Mas => {
+            painter.rect_filled(
+                Rect::from_min_max(
+                    egui::pos2(rect.left(), c.y - 11.0),
+                    egui::pos2(rect.left() + 4.0, c.y + 11.0),
+                ),
+                CornerRadius::same(1),
+                color.gamma_multiply(0.7),
+            );
+            let mut pts = vec![egui::pos2(rect.left() + 4.0, c.y)];
+            for k in 0..4 {
+                let x = rect.left() + 4.0 + k as f32 * 5.0;
+                pts.push(egui::pos2(x + 2.5, c.y - 6.0));
+                pts.push(egui::pos2(x + 5.0, c.y + 6.0));
+            }
+            pts.push(egui::pos2(rect.left() + 25.0, c.y));
+            painter.add(egui::Shape::line(pts, Stroke::new(1.2_f32, color)));
+            painter.rect_filled(
+                Rect::from_min_size(
+                    egui::pos2(rect.left() + 25.0, c.y - 9.0),
+                    Vec2::new(17.0, 18.0),
+                ),
+                CornerRadius::same(3),
+                color.gamma_multiply(0.5),
+            );
+            painter.rect_stroke(
+                Rect::from_min_size(
+                    egui::pos2(rect.left() + 25.0, c.y - 9.0),
+                    Vec2::new(17.0, 18.0),
+                ),
+                CornerRadius::same(3),
+                Stroke::new(1.2_f32, color),
+                StrokeKind::Inside,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(rect.left() + 2.0, c.y + 14.0),
+                    egui::pos2(rect.right(), c.y + 14.0),
+                ],
+                Stroke::new(1.2_f32, color.gamma_multiply(0.5)),
+            );
+        }
+        Lab::Motor => {
+            painter.circle_filled(c, 15.0, color.gamma_multiply(0.12));
+            painter.circle_stroke(c, 15.0, Stroke::new(1.5_f32, color));
+            painter.text(c, Align2::CENTER_CENTER, "M", semi(14.0), color);
+            painter.line_segment(
+                [egui::pos2(c.x + 15.0, c.y), egui::pos2(rect.right(), c.y)],
+                Stroke::new(2.0_f32, color.gamma_multiply(0.7)),
+            );
+        }
+        Lab::Pneumatic | Lab::Hydraulic => {
+            let fluid_color = color;
+            painter.rect_stroke(
+                Rect::from_min_max(
+                    egui::pos2(rect.left() + 2.0, c.y - 12.0),
+                    egui::pos2(rect.right() - 3.0, c.y + 12.0),
+                ),
+                CornerRadius::same(3),
+                Stroke::new(1.4_f32, fluid_color),
+                StrokeKind::Inside,
+            );
+            painter.rect_filled(
+                Rect::from_min_max(
+                    egui::pos2(rect.left() + 14.0, c.y - 10.0),
+                    egui::pos2(rect.left() + 18.0, c.y + 10.0),
+                ),
+                CornerRadius::same(1),
+                fluid_color.gamma_multiply(0.7),
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(rect.left() + 18.0, c.y),
+                    egui::pos2(rect.right() - 2.0, c.y),
+                ],
+                Stroke::new(1.8_f32, fluid_color.gamma_multiply(0.6)),
+            );
+            for k in 0..3 {
+                let x = rect.left() + 5.0 + k as f32 * 5.0;
+                painter.circle_filled(
+                    egui::pos2(x, c.y + 4.0),
+                    1.5,
+                    fluid_color.gamma_multiply(0.6),
+                );
+            }
+        }
+    }
+}
+
 fn lab_color(lab: Lab) -> Color32 {
     match lab {
         Lab::Rlc => ACCENT,
         Lab::Mas => AMBER,
         Lab::Motor => CYAN,
+        Lab::Pneumatic => VIOLET,
+        Lab::Hydraulic => CORAL,
     }
 }
 
 fn lab_tab(ui: &mut Ui, lab: Lab, current: Lab, key: &str) -> egui::Response {
     let active = lab == current;
     let color = lab_color(lab);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(116.0, 36.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(108.0, 36.0), Sense::click());
     let hovered = response.hovered();
     if active {
-        ui.painter().rect_filled(rect, CornerRadius::same(8), color.gamma_multiply(0.11));
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(8), color.gamma_multiply(0.11));
         ui.painter().rect_stroke(
             rect,
             CornerRadius::same(8),
@@ -553,14 +1113,16 @@ fn lab_tab(ui: &mut Ui, lab: Lab, current: Lab, key: &str) -> egui::Response {
             StrokeKind::Inside,
         );
     } else if hovered {
-        ui.painter().rect_filled(rect, CornerRadius::same(8), CARD_ALT);
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(8), CARD_ALT);
     }
     let dot = egui::pos2(rect.left() + 13.0, rect.center().y);
-    ui.painter().circle_filled(dot, 3.4, if active { color } else { FAINT });
+    ui.painter()
+        .circle_filled(dot, 3.4, if active { color } else { FAINT });
     ui.painter().text(
         egui::pos2(rect.left() + 23.0, rect.center().y),
         Align2::LEFT_CENTER,
-        lab.title(),
+        lab.short(),
         FontId::new(10.7, egui::FontFamily::Proportional),
         if active { TEXT } else { MUTED },
     );
@@ -569,12 +1131,16 @@ fn lab_tab(ui: &mut Ui, lab: Lab, current: Lab, key: &str) -> egui::Response {
         Align2::RIGHT_CENTER,
         key,
         FontId::new(8.0, egui::FontFamily::Monospace),
-        if active { color.gamma_multiply(0.7) } else { FAINT },
+        if active {
+            color.gamma_multiply(0.7)
+        } else {
+            FAINT
+        },
     );
     if hovered {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    response
+    response.on_hover_text(lab.title())
 }
 
 fn live_badge(ui: &mut Ui, playing: bool, pulse: f32) {
@@ -589,16 +1155,9 @@ fn live_badge(ui: &mut Ui, playing: bool, pulse: f32) {
             ui.horizontal(|ui| {
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
                 let alpha = if playing { 0.35 + 0.65 * pulse } else { 0.4 };
-                ui.painter().circle_filled(
-                    rect.center(),
-                    3.2,
-                    color.gamma_multiply(alpha),
-                );
-                ui.label(
-                    RichText::new(text)
-                        .font(semi(8.7))
-                        .color(color),
-                );
+                ui.painter()
+                    .circle_filled(rect.center(), 3.2, color.gamma_multiply(alpha));
+                ui.label(RichText::new(text).font(semi(8.7)).color(color));
             });
         });
 }
@@ -675,11 +1234,14 @@ fn draw_animation_card(
     playing: bool,
     pulse: f32,
     body: impl FnOnce(&mut Ui, Rect),
-) {
+) -> egui::Response {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
     paint_card(ui.painter(), rect, CARD, BORDER);
-    let header = Rect::from_min_size(rect.min + Vec2::new(14.0, 10.0), Vec2::new(rect.width() - 28.0, 26.0));
+    let header = Rect::from_min_size(
+        rect.min + Vec2::new(14.0, 10.0),
+        Vec2::new(rect.width() - 28.0, 26.0),
+    );
     let color = lab_color(lab);
     ui.painter().circle_filled(
         egui::pos2(header.left() + 4.0, header.center().y),
@@ -727,6 +1289,46 @@ fn draw_animation_card(
         rect.max - Vec2::new(10.0, 10.0),
     );
     body(ui, body_rect);
+    let response = ui.interact(
+        body_rect,
+        ui.id().with(("canvas-drop", lab.short())),
+        Sense::hover(),
+    );
+    if let Some(payload) = response.dnd_hover_payload::<DraggedComponent>() {
+        let (text, color) = match (lab, *payload) {
+            (Lab::Rlc, DraggedComponent::RlcStage) => ("Suelta para añadir una célula L–C", ACCENT),
+            (Lab::Mas, DraggedComponent::MasMass) => ("Suelta para acoplar una masa", AMBER),
+            (Lab::Motor, DraggedComponent::MotorFlywheel) => {
+                ("Suelta para acoplar el volante flexible", CYAN)
+            }
+            (Lab::Pneumatic, DraggedComponent::PneumaticStage) => {
+                ("Suelta para añadir una etapa neumática", VIOLET)
+            }
+            (Lab::Hydraulic, DraggedComponent::HydraulicStage) => {
+                ("Suelta para añadir una etapa hidráulica", CORAL)
+            }
+            _ => ("Este componente no pertenece a este laboratorio", CORAL),
+        };
+        ui.painter().rect_filled(
+            body_rect,
+            CornerRadius::same(11),
+            color.gamma_multiply(0.07),
+        );
+        ui.painter().rect_stroke(
+            body_rect,
+            CornerRadius::same(11),
+            Stroke::new(2.0_f32, color),
+            StrokeKind::Inside,
+        );
+        ui.painter().text(
+            body_rect.center(),
+            Align2::CENTER_CENTER,
+            text,
+            semi(14.0),
+            color,
+        );
+    }
+    response
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -775,11 +1377,11 @@ fn draw_scope_card(
         child.with_layout(Layout::right_to_left(Align::Center), |ui| {
             for (label, val) in [("16 s", 16.0), ("8 s", 8.0), ("4 s", 4.0)] {
                 let active = (*window - val).abs() < 0.1;
-                let b = Button::new(
-                    RichText::new(label)
-                        .font(mono(8.2))
-                        .color(if active { BG_DEEP } else { MUTED }),
-                )
+                let b = Button::new(RichText::new(label).font(mono(8.2)).color(if active {
+                    BG_DEEP
+                } else {
+                    MUTED
+                }))
                 .fill(if active { ACCENT } else { CARD_ALT })
                 .stroke(Stroke::new(1.0_f32, if active { ACCENT } else { BORDER }))
                 .corner_radius(5)
@@ -789,9 +1391,13 @@ fn draw_scope_card(
                 }
             }
             ui.label(
-                RichText::new(format!("{} · {:.0} Hz · RK4", if playing { "EN VIVO" } else { "PAUSA" }, SIM_HZ))
-                    .font(mono(7.6))
-                    .color(FAINT),
+                RichText::new(format!(
+                    "{} · {:.0} Hz · RK4",
+                    if playing { "EN VIVO" } else { "PAUSA" },
+                    SIM_HZ
+                ))
+                .font(mono(7.6))
+                .color(FAINT),
             );
         });
     }
@@ -804,10 +1410,7 @@ fn draw_scope_card(
     let gap = 8.0;
     let main_w = (body.width() * 0.68 - gap).max(80.0);
     let main_rect = Rect::from_min_size(body.min, Vec2::new(main_w, body.height()));
-    let phase_rect = Rect::from_min_max(
-        egui::pos2(main_rect.right() + gap, body.top()),
-        body.max,
-    );
+    let phase_rect = Rect::from_min_max(egui::pos2(main_rect.right() + gap, body.top()), body.max);
     let response = ui.interact(main_rect, ui.id().with("live-scope"), Sense::hover());
     let style = ScopeStyle {
         lab,
@@ -842,11 +1445,7 @@ fn toast_overlay(ctx: &egui::Context, text: &str) {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("●").size(8.0).color(ACCENT));
-                        ui.label(
-                            RichText::new(text)
-                                .font(semi(10.2))
-                                .color(ACCENT),
-                        );
+                        ui.label(RichText::new(text).font(semi(10.2)).color(ACCENT));
                     });
                 });
         });

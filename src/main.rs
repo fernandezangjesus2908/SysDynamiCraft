@@ -2,6 +2,14 @@
 //! orden y de orden superior.
 
 #![allow(dead_code)]
+#![allow(
+    clippy::assign_op_pattern,
+    clippy::collapsible_if,
+    clippy::manual_clamp,
+    clippy::needless_range_loop,
+    clippy::too_many_arguments,
+    clippy::unnecessary_map_or
+)]
 
 mod analysis;
 mod app;
@@ -18,23 +26,27 @@ const HELP: &str = "\
 SysDynamincsCraft — laboratorio de sistemas dinámicos
 
 USO
-    sysdynamincs-craft              Abre la interfaz gráfica.
-    sysdynamincs-craft --lab rlc    Inicia en el laboratorio RLC.
-    sysdynamincs-craft --lab mas    Inicia en masa–resorte.
-    sysdynamincs-craft --lab motor  Inicia en el motor DC.
-    sysdynamincs-craft --check      Verifica los modelos y la cadena de análisis.
-    sysdynamincs-craft --version    Muestra la versión.
-    sysdynamincs-craft --help       Muestra esta ayuda.
+    sysdynamincs-craft                    Abre el menú de inicio.
+    sysdynamincs-craft --lab rlc          Inicia en el laboratorio RLC.
+    sysdynamincs-craft --lab mas          Inicia en masa–resorte.
+    sysdynamincs-craft --lab motor        Inicia en el motor DC.
+    sysdynamincs-craft --lab neumatico    Inicia en el sistema neumático.
+    sysdynamincs-craft --lab hidraulico   Inicia en el sistema hidráulico.
+    sysdynamincs-craft --check            Verifica los modelos y el análisis.
+    sysdynamincs-craft --version          Muestra la versión.
+    sysdynamincs-craft --help             Muestra esta ayuda.
 
-La aplicación simula en tiempo real circuitos RLC, cadenas masa–resorte y
-motores DC. Calcula TF continua y discreta, EDO, Bode, polos/ceros, espacio de
-estados y respuesta temporal. La AppImage no necesita Julia ni Rust.
+La aplicación simula en tiempo real circuitos RLC, cadenas masa–resorte,
+motores DC y sistemas de fluidos neumáticos e hidráulicos. Calcula TF continua
+y discreta, EDO, Bode, polos/ceros, espacio de estados y respuesta temporal.
+Los componentes se pueden añadir arrastrándolos desde el panel izquierdo hasta
+el lienzo. La AppImage y el EXE no necesitan Julia ni Rust.
 ";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
-        return launch(systems::Lab::Rlc);
+        return launch(None);
     }
     match args[0].as_str() {
         "--help" | "-h" => {
@@ -51,15 +63,17 @@ fn main() -> ExitCode {
                 Some("rlc") => systems::Lab::Rlc,
                 Some("mas") | Some("mecanico") => systems::Lab::Mas,
                 Some("motor") | Some("dc") => systems::Lab::Motor,
+                Some("neumatico") | Some("pneumatico") | Some("aire") => systems::Lab::Pneumatic,
+                Some("hidraulico") | Some("hydraulic") | Some("aceite") => systems::Lab::Hydraulic,
                 other => {
                     eprintln!(
-                        "Laboratorio desconocido: {}\nUsa rlc, mas o motor.\n\n{HELP}",
+                        "Laboratorio desconocido: {}\nUsa rlc, mas, motor, neumatico o hidraulico.\n\n{HELP}",
                         other.unwrap_or("(ninguno)")
                     );
                     return ExitCode::FAILURE;
                 }
             };
-            launch(lab)
+            launch(Some(lab))
         }
         other => {
             eprintln!("Opción desconocida: {other}\n\n{HELP}");
@@ -68,7 +82,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn launch(lab: systems::Lab) -> ExitCode {
+fn launch(lab: Option<systems::Lab>) -> ExitCode {
     match run_gui(lab) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -78,7 +92,7 @@ fn launch(lab: systems::Lab) -> ExitCode {
     }
 }
 
-fn run_gui(lab: systems::Lab) -> eframe::Result {
+fn run_gui(lab: Option<systems::Lab>) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("SysDynamincsCraft · Laboratorio de sistemas dinámicos")
@@ -88,8 +102,8 @@ fn run_gui(lab: systems::Lab) -> eframe::Result {
                 width: 128,
                 height: 128,
             })
-            .with_inner_size([1500.0, 940.0])
-            .with_min_inner_size([1240.0, 760.0]),
+            .with_inner_size([1280.0, 760.0])
+            .with_min_inner_size([1240.0, 700.0]),
         multisampling: 2,
         vsync: true,
         ..Default::default()
@@ -104,11 +118,14 @@ fn run_gui(lab: systems::Lab) -> eframe::Result {
 
 fn run_checks() -> ExitCode {
     use math::fmt_num;
+    use systems::fluid::{FluidKind, FluidSystem};
     use systems::{mas::MasSystem, motor::MotorSystem, rlc::RlcSystem};
 
     let mut rlc = RlcSystem::new();
     let mas = MasSystem::new();
     let motor = MotorSystem::new();
+    let pneumatic = FluidSystem::new(FluidKind::Pneumatic);
+    let hydraulic = FluidSystem::new(FluidKind::Hydraulic);
 
     println!("SysDynamincsCraft · verificación de modelos");
     println!(
@@ -141,6 +158,20 @@ fn run_checks() -> ExitCode {
         motor.model.analysis.metrics.stable,
         fmt_num(motor.rpm())
     );
+    println!(
+        "Neum.   orden {:>2} · estable {} · ωₙ {} rad/s · ζ {}",
+        pneumatic.order(),
+        pneumatic.model.analysis.metrics.stable,
+        fmt_num(pneumatic.natural_frequency()),
+        fmt_num(pneumatic.damping_ratio())
+    );
+    println!(
+        "Hidr.   orden {:>2} · estable {} · ωₙ {} rad/s · ζ {}",
+        hydraulic.order(),
+        hydraulic.model.analysis.metrics.stable,
+        fmt_num(hydraulic.natural_frequency()),
+        fmt_num(hydraulic.damping_ratio())
+    );
 
     if !(rlc.order() == 2 && rlc.model.analysis.metrics.stable) {
         eprintln!("Fallo en el modelo RLC base");
@@ -152,6 +183,10 @@ fn run_checks() -> ExitCode {
     }
     if !motor.model.analysis.metrics.stable {
         eprintln!("Fallo en el modelo de motor");
+        return ExitCode::FAILURE;
+    }
+    if !pneumatic.model.analysis.metrics.stable || !hydraulic.model.analysis.metrics.stable {
+        eprintln!("Fallo en los modelos de fluidos");
         return ExitCode::FAILURE;
     }
 
@@ -190,6 +225,30 @@ fn run_checks() -> ExitCode {
         "Motor+  orden {:>2} · TF actualizada · polos {}",
         motor2.order(),
         motor2.model.analysis.poles.len()
+    );
+
+    let mut pneumatic2 = FluidSystem::new(FluidKind::Pneumatic);
+    pneumatic2.add_stage();
+    if pneumatic2.order() != 4 || pneumatic2.model.analysis.order() != 4 {
+        eprintln!("Fallo: añadir una etapa neumática debe elevar el orden a 4");
+        return ExitCode::FAILURE;
+    }
+    println!(
+        "Neum.+  orden {:>2} · TF actualizada · polos {}",
+        pneumatic2.order(),
+        pneumatic2.model.analysis.poles.len()
+    );
+
+    let mut hydraulic2 = FluidSystem::new(FluidKind::Hydraulic);
+    hydraulic2.add_stage();
+    if hydraulic2.order() != 4 || hydraulic2.model.analysis.order() != 4 {
+        eprintln!("Fallo: añadir una etapa hidráulica debe elevar el orden a 4");
+        return ExitCode::FAILURE;
+    }
+    println!(
+        "Hidr.+  orden {:>2} · TF actualizada · polos {}",
+        hydraulic2.order(),
+        hydraulic2.model.analysis.poles.len()
     );
 
     println!("OK · simulación, TF y análisis coherentes");

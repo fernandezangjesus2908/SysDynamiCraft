@@ -78,10 +78,7 @@ pub fn install_fonts(ctx: &egui::Context) {
     }
     fonts.families.insert(
         semibold_family(),
-        vec![
-            "sysd_inter_semibold".to_owned(),
-            "sysd_inter".to_owned(),
-        ],
+        vec!["sysd_inter_semibold".to_owned(), "sysd_inter".to_owned()],
     );
     ctx.set_fonts(fonts);
 }
@@ -91,8 +88,14 @@ pub fn apply_style(ctx: &egui::Context) {
     style.text_styles = BTreeMap::from([
         (TextStyle::Heading, semi(21.0)),
         (TextStyle::Body, FontId::new(13.2, FontFamily::Proportional)),
-        (TextStyle::Button, FontId::new(12.4, FontFamily::Proportional)),
-        (TextStyle::Small, FontId::new(10.7, FontFamily::Proportional)),
+        (
+            TextStyle::Button,
+            FontId::new(12.4, FontFamily::Proportional),
+        ),
+        (
+            TextStyle::Small,
+            FontId::new(10.7, FontFamily::Proportional),
+        ),
         (TextStyle::Monospace, mono(11.5)),
         (
             TextStyle::Name("Section".into()),
@@ -368,11 +371,7 @@ pub fn param_slider(
     ui.horizontal(|ui| {
         ui.label(RichText::new(label).size(11.0).color(TEXT_SOFT));
         if !symbol.is_empty() {
-            ui.label(
-                RichText::new(symbol)
-                    .font(mono(10.0))
-                    .color(MUTED),
-            );
+            ui.label(RichText::new(symbol).font(mono(10.0)).color(MUTED));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
@@ -386,11 +385,8 @@ pub fn param_slider(
         .show_value(false)
         .logarithmic(logarithmic)
         .trailing_fill(true);
-    ui.add_sized(
-        egui::vec2(ui.available_width(), 16.0),
-        slider,
-    )
-    .changed()
+    ui.add_sized(egui::vec2(ui.available_width(), 16.0), slider)
+        .changed()
 }
 
 pub fn small_separator(ui: &mut Ui) {

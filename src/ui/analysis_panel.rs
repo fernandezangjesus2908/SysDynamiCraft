@@ -2,8 +2,8 @@
 //! discretización Tustin y ensayo temporal.
 
 use eframe::egui::{
-    self, Align, Button, Color32, FontId, Frame, Layout, RichText, ScrollArea,
-    Sense, Stroke, TextWrapMode, Ui, Vec2,
+    self, Align, Button, Color32, FontId, Frame, Layout, RichText, ScrollArea, Sense, Stroke,
+    TextWrapMode, Ui, Vec2,
 };
 
 use crate::analysis::{fmt_complex, Analysis};
@@ -63,14 +63,13 @@ impl Default for AnalysisView {
     }
 }
 
-pub fn draw_analysis_panel(
-    ui: &mut Ui,
-    lab: Lab,
-    analysis: &Analysis,
-    view: &mut AnalysisView,
-) {
+pub fn draw_analysis_panel(ui: &mut Ui, lab: Lab, analysis: &Analysis, view: &mut AnalysisView) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Análisis dinámico").font(semi(15.0)).color(TEXT));
+        ui.label(
+            RichText::new("Análisis dinámico")
+                .font(semi(15.0))
+                .color(TEXT),
+        );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let (label, color) = if analysis.metrics.stable {
                 ("● ESTABLE", GREEN)
@@ -131,11 +130,9 @@ fn draw_tabs(ui: &mut Ui, view: &mut AnalysisView) {
                 let tab = AnalysisTab::ALL[row * 3 + col];
                 let active = view.tab == tab;
                 let button = Button::new(
-                    RichText::new(tab.label()).font(semi(10.1)).color(if active {
-                        ACCENT
-                    } else {
-                        MUTED
-                    }),
+                    RichText::new(tab.label())
+                        .font(semi(10.1))
+                        .color(if active { ACCENT } else { MUTED }),
                 )
                 .fill(if active { ACCENT_DEEP } else { CARD_ALT })
                 .stroke(Stroke::new(
@@ -191,20 +188,12 @@ fn equation_box(ui: &mut Ui, text: &str, color: Color32) {
 fn tab_model(ui: &mut Ui, lab: Lab, analysis: &Analysis) {
     card(ui, "Función de transferencia continua", |ui| {
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("H(s) = Y(s) / U(s)")
-                    .size(10.0)
-                    .color(MUTED),
-            );
+            ui.label(RichText::new("H(s) = Y(s) / U(s)").size(10.0).color(MUTED));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(
-                    RichText::new(format!(
-                        "{} · {}",
-                        lab.output_name(),
-                        lab.input_name()
-                    ))
-                    .font(FontId::new(8.8, egui::FontFamily::Monospace))
-                    .color(FAINT),
+                    RichText::new(format!("{} · {}", lab.output_name(), lab.input_name()))
+                        .font(FontId::new(8.8, egui::FontFamily::Monospace))
+                        .color(FAINT),
                 );
             });
         });
@@ -263,6 +252,8 @@ fn tab_model(ui: &mut Ui, lab: Lab, analysis: &Analysis) {
             Lab::Rlc => "v_C, i_L (tensiones de condensador y corrientes de bobina).",
             Lab::Mas => "xᵢ, vᵢ (posición y velocidad de cada masa).",
             Lab::Motor => "i_a, ω_m, θ_m, ω_c, θ_c (armadura, rotor y carga).",
+            Lab::Pneumatic => "pᵢ, qᵢ (presiones nodales y caudales de aire).",
+            Lab::Hydraulic => "pᵢ, qᵢ (presiones nodales y caudales de aceite).",
         };
         ui.label(RichText::new(names).size(9.2).color(MUTED));
     });
@@ -326,14 +317,44 @@ fn tab_bode(ui: &mut Ui, analysis: &Analysis) {
 fn tab_poles(ui: &mut Ui, analysis: &Analysis, view: &mut AnalysisView) {
     card(ui, "Mapa de polos y ceros", |ui| {
         ui.horizontal(|ui| {
-            let b_cont = Button::new(RichText::new("Continuo").size(9.8).color(if !view.discrete_poles { ACCENT } else { MUTED }))
-                .fill(if !view.discrete_poles { ACCENT_DEEP } else { CARD_ALT })
-                .stroke(Stroke::new(1.0_f32, if !view.discrete_poles { ACCENT_DARK } else { BORDER }))
-                .corner_radius(6);
-            let b_disc = Button::new(RichText::new("Discreto").size(9.8).color(if view.discrete_poles { ACCENT } else { MUTED }))
-                .fill(if view.discrete_poles { ACCENT_DEEP } else { CARD_ALT })
-                .stroke(Stroke::new(1.0_f32, if view.discrete_poles { ACCENT_DARK } else { BORDER }))
-                .corner_radius(6);
+            let b_cont = Button::new(
+                RichText::new("Continuo")
+                    .size(9.8)
+                    .color(if !view.discrete_poles { ACCENT } else { MUTED }),
+            )
+            .fill(if !view.discrete_poles {
+                ACCENT_DEEP
+            } else {
+                CARD_ALT
+            })
+            .stroke(Stroke::new(
+                1.0_f32,
+                if !view.discrete_poles {
+                    ACCENT_DARK
+                } else {
+                    BORDER
+                },
+            ))
+            .corner_radius(6);
+            let b_disc = Button::new(
+                RichText::new("Discreto")
+                    .size(9.8)
+                    .color(if view.discrete_poles { ACCENT } else { MUTED }),
+            )
+            .fill(if view.discrete_poles {
+                ACCENT_DEEP
+            } else {
+                CARD_ALT
+            })
+            .stroke(Stroke::new(
+                1.0_f32,
+                if view.discrete_poles {
+                    ACCENT_DARK
+                } else {
+                    BORDER
+                },
+            ))
+            .corner_radius(6);
             if ui.add(b_cont).clicked() {
                 view.discrete_poles = false;
             }
@@ -357,7 +378,11 @@ fn tab_poles(ui: &mut Ui, analysis: &Analysis, view: &mut AnalysisView) {
     ui.add_space(6.0);
     card(ui, "Ubicación de los polos", |ui| {
         if view.discrete_poles {
-            let n = analysis.discrete.num_z.degree().max(analysis.discrete.den_z.degree());
+            let n = analysis
+                .discrete
+                .num_z
+                .degree()
+                .max(analysis.discrete.den_z.degree());
             let text = format!(
                 "Plano z · Ts = {:.1} ms · {} polos\n{}",
                 analysis.discrete.ts * 1000.0,
@@ -393,7 +418,11 @@ fn tab_poles(ui: &mut Ui, analysis: &Analysis, view: &mut AnalysisView) {
                     .map(|p| fmt_complex(*p))
                     .collect::<Vec<_>>()
                     .join("\n"),
-                if analysis.zeros.is_empty() { "— sin ceros finitos —" } else { "ceros:" },
+                if analysis.zeros.is_empty() {
+                    "— sin ceros finitos —"
+                } else {
+                    "ceros:"
+                },
                 if analysis.zeros.is_empty() {
                     String::new()
                 } else {
@@ -531,7 +560,11 @@ fn tab_discrete(ui: &mut Ui, analysis: &Analysis, view: &mut AnalysisView) {
             fmt_poly(&analysis.discrete.den_z, "z")
         );
         equation_box(ui, &text, ACCENT);
-        let n = analysis.discrete.num_z.degree().max(analysis.discrete.den_z.degree());
+        let n = analysis
+            .discrete
+            .num_z
+            .degree()
+            .max(analysis.discrete.den_z.degree());
         let inv_text = format!(
             "H(z⁻¹) = [ {} ] / [ {} ]",
             fmt_poly_z_inv(&analysis.discrete.num_z, n),
@@ -542,7 +575,11 @@ fn tab_discrete(ui: &mut Ui, analysis: &Analysis, view: &mut AnalysisView) {
 
     ui.add_space(6.0);
     card(ui, "Ecuación en diferencias", |ui| {
-        equation_box(ui, &difference_equation(&analysis.discrete.num_z, &analysis.discrete.den_z), AMBER);
+        equation_box(
+            ui,
+            &difference_equation(&analysis.discrete.num_z, &analysis.discrete.den_z),
+            AMBER,
+        );
         ui.label(
             RichText::new("Implementación directa II: y[k] se obtiene de u[k−j] e y[k−j].")
                 .size(9.0)
@@ -559,7 +596,11 @@ fn tab_discrete(ui: &mut Ui, analysis: &Analysis, view: &mut AnalysisView) {
         ui.label(
             RichText::new(format!(
                 "{} · {} polos · {} ceros",
-                if stable { "Estable en z" } else { "Inestable en z" },
+                if stable {
+                    "Estable en z"
+                } else {
+                    "Inestable en z"
+                },
                 analysis.discrete.poles.len(),
                 analysis.discrete.zeros.len()
             ))
@@ -650,7 +691,11 @@ fn info_chip(ui: &mut Ui, label: &str, value: &str, color: Color32) {
         .inner_margin(egui::Margin::symmetric(7, 4))
         .show(ui, |ui| {
             ui.vertical(|ui| {
-                ui.label(RichText::new(label.to_uppercase()).font(semi(7.8)).color(FAINT));
+                ui.label(
+                    RichText::new(label.to_uppercase())
+                        .font(semi(7.8))
+                        .color(FAINT),
+                );
                 ui.label(
                     RichText::new(value)
                         .font(FontId::new(9.8, egui::FontFamily::Monospace))
@@ -729,8 +774,6 @@ fn term(coeff: f64, symbol: &str, first: bool) -> String {
     };
     let body = if magnitude.is_empty() {
         symbol.to_string()
-    } else if symbol == "y" || symbol == "u" {
-        format!("{magnitude}·{symbol}")
     } else {
         format!("{magnitude}·{symbol}")
     };
@@ -750,7 +793,11 @@ fn term(coeff: f64, symbol: &str, first: bool) -> String {
 fn fmt_poly_z_inv(poly: &Poly, n: usize) -> String {
     let mut parts = Vec::new();
     for j in 0..=n {
-        let coeff = poly.c.get(poly.degree().saturating_sub(j)).copied().unwrap_or(0.0);
+        let coeff = poly
+            .c
+            .get(poly.degree().saturating_sub(j))
+            .copied()
+            .unwrap_or(0.0);
         // El índice correcto es el coeficiente de z^{n−j}; si el polinomio es
         // de grado menor, las potencias altas son cero.
         let coeff = if j <= n {
@@ -780,7 +827,11 @@ fn fmt_poly_z_inv(poly: &Poly, n: usize) -> String {
             format!("{mag}·{var}")
         };
         if parts.is_empty() {
-            parts.push(if coeff < 0.0 { format!("−{body}") } else { body });
+            parts.push(if coeff < 0.0 {
+                format!("−{body}")
+            } else {
+                body
+            });
         } else if coeff < 0.0 {
             parts.push(format!(" − {body}"));
         } else {

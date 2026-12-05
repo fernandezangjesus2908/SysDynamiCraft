@@ -179,11 +179,7 @@ impl MotorSystem {
     }
 
     pub fn speed(&self) -> f64 {
-        if self.load.is_some() {
-            self.sim.x.get(1).copied().unwrap_or(0.0)
-        } else {
-            self.sim.x.get(1).copied().unwrap_or(0.0)
-        }
+        self.sim.x.get(1).copied().unwrap_or(0.0)
     }
 
     pub fn load_speed(&self) -> f64 {
@@ -341,13 +337,14 @@ mod tests {
         // La ganancia DC de la velocidad debe ser la del modelo físico, no el
         // cociente 0/0 del par polo-cero en el origen.
         let expected = motor.kt
-            / (motor.r * (motor.b + motor.load.as_ref().unwrap().bl)
-                + motor.ke * motor.kt);
+            / (motor.r * (motor.b + motor.load.as_ref().unwrap().bl) + motor.ke * motor.kt);
         let gain = motor.model.analysis.metrics.dc_gain.unwrap();
-        assert!((gain - expected).abs() < 1e-6, "ganancia={gain} esperada={expected}");
+        assert!(
+            (gain - expected).abs() < 1e-6,
+            "ganancia={gain} esperada={expected}"
+        );
     }
 }
-
 
 #[cfg(test)]
 mod debug_scope {
@@ -369,7 +366,9 @@ mod debug_scope {
         let mut ymin = f64::INFINITY;
         let mut ymax = f64::NEG_INFINITY;
         for i in 0..motor.sim.trace.len() {
-            if motor.sim.trace.t[i] < x0 { continue; }
+            if motor.sim.trace.t[i] < x0 {
+                continue;
+            }
             ymin = ymin.min(motor.sim.trace.output[i]);
             ymax = ymax.max(motor.sim.trace.output[i]);
         }
@@ -381,7 +380,10 @@ mod debug_scope {
             println!("tick={tick} label={}", crate::math::fmt_num(tick));
         }
         for i in 0..motor.sim.trace.len().min(8) {
-            println!("sample {i}: t={} out={}", motor.sim.trace.t[i], motor.sim.trace.output[i]);
+            println!(
+                "sample {i}: t={} out={}",
+                motor.sim.trace.t[i], motor.sim.trace.output[i]
+            );
         }
     }
 }

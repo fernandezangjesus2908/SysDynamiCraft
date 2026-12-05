@@ -10,6 +10,7 @@ use eframe::egui::{
 
 use crate::analysis::Analysis;
 use crate::math::fmt_num;
+use crate::systems::fluid::{FluidKind, FluidSystem};
 use crate::systems::{mas::MasSystem, motor::MotorSystem, rlc::RlcSystem, Drive, Waveform};
 use crate::theme::*;
 
@@ -68,13 +69,7 @@ fn title_chip(painter: &egui::Painter, pos: Pos2, text: &str, color: Color32, bg
     painter.galley(pos + Vec2::new(7.0, 3.0), galley, color);
 }
 
-fn tag_value(
-    painter: &egui::Painter,
-    pos: Pos2,
-    label: &str,
-    value: &str,
-    color: Color32,
-) {
+fn tag_value(painter: &egui::Painter, pos: Pos2, label: &str, value: &str, color: Color32) {
     painter.text(
         pos,
         Align2::LEFT_TOP,
@@ -167,9 +162,7 @@ fn waveform_points(
                     -0.72
                 }
             }
-            Waveform::Triangle => {
-                (2.0 / PI * phase.sin()).clamp(-1.0, 1.0).asin() as f32 * 0.72
-            }
+            Waveform::Triangle => (2.0 / PI * phase.sin()).clamp(-1.0, 1.0).asin() as f32 * 0.72,
         };
         pts.push(egui::pos2(
             center.x - width * 0.5 + width * f,
@@ -374,9 +367,24 @@ pub fn draw_rlc(ui: &mut Ui, rect: Rect, system: &RlcSystem, analysis: &Analysis
         let l_left = x_start + unit * 0.10;
         let l_right = x_start + unit * 0.52;
         let c_x = x_start + unit * 0.78;
-        wire(&painter, egui::pos2(prev_node, top_y), egui::pos2(l_left, top_y), BORDER_STRONG);
-        wire(&painter, egui::pos2(l_right, top_y), egui::pos2(c_x, top_y), BORDER_STRONG);
-        wire(&painter, egui::pos2(c_x, top_y), egui::pos2(x_end, top_y), BORDER_STRONG);
+        wire(
+            &painter,
+            egui::pos2(prev_node, top_y),
+            egui::pos2(l_left, top_y),
+            BORDER_STRONG,
+        );
+        wire(
+            &painter,
+            egui::pos2(l_right, top_y),
+            egui::pos2(c_x, top_y),
+            BORDER_STRONG,
+        );
+        wire(
+            &painter,
+            egui::pos2(c_x, top_y),
+            egui::pos2(x_end, top_y),
+            BORDER_STRONG,
+        );
         node(&painter, egui::pos2(c_x, top_y), MUTED);
 
         // Bobina.
@@ -423,7 +431,8 @@ pub fn draw_rlc(ui: &mut Ui, rect: Rect, system: &RlcSystem, analysis: &Analysis
         // Condensador vertical.
         let c = system.stages[k].c;
         let v = cap_voltages.get(k).copied().unwrap_or(0.0);
-        let charge = (v.abs() / (system.drive.amplitude.abs().max(1.0) * 1.3)).clamp(0.0, 1.0) as f32;
+        let charge =
+            (v.abs() / (system.drive.amplitude.abs().max(1.0) * 1.3)).clamp(0.0, 1.0) as f32;
         let plate_gap = 10.0;
         let plate_center = (top_y + ground_y) * 0.5 + 10.0;
         wire(
@@ -439,7 +448,13 @@ pub fn draw_rlc(ui: &mut Ui, rect: Rect, system: &RlcSystem, analysis: &Analysis
             BORDER_STRONG,
         );
         let charge_color = if v >= 0.0 { CYAN } else { CORAL };
-        glow(&painter, egui::pos2(c_x, plate_center), 22.0, charge_color, charge * 0.55);
+        glow(
+            &painter,
+            egui::pos2(c_x, plate_center),
+            22.0,
+            charge_color,
+            charge * 0.55,
+        );
         let plate_w = 15.0;
         painter.line_segment(
             [
@@ -488,16 +503,7 @@ pub fn draw_rlc(ui: &mut Ui, rect: Rect, system: &RlcSystem, analysis: &Analysis
 
         // Flujo de electrones por el tramo superior.
         let current = currents.get(k).copied().unwrap_or(0.0);
-        draw_electrons(
-            &painter,
-            l_right,
-            c_x,
-            top_y,
-            current,
-            t,
-            k,
-            CYAN,
-        );
+        draw_electrons(&painter, l_right, c_x, top_y, current, t, k, CYAN);
 
         prev_node = x_end;
         // Etiqueta de etapa tenue.
@@ -514,8 +520,18 @@ pub fn draw_rlc(ui: &mut Ui, rect: Rect, system: &RlcSystem, analysis: &Analysis
     if system.load_enabled {
         let x = stage_start + unit * (m as f32 - 0.78);
         let load_y = (top_y + ground_y) * 0.55;
-        wire(&painter, egui::pos2(x, top_y), egui::pos2(x, load_y - 18.0), BORDER_STRONG);
-        wire(&painter, egui::pos2(x, load_y + 18.0), egui::pos2(x, ground_y), BORDER_STRONG);
+        wire(
+            &painter,
+            egui::pos2(x, top_y),
+            egui::pos2(x, load_y - 18.0),
+            BORDER_STRONG,
+        );
+        wire(
+            &painter,
+            egui::pos2(x, load_y + 18.0),
+            egui::pos2(x, ground_y),
+            BORDER_STRONG,
+        );
         painter.rect_stroke(
             Rect::from_center_size(egui::pos2(x, load_y), Vec2::new(12.0, 34.0)),
             CornerRadius::same(2),
@@ -625,7 +641,11 @@ fn draw_electrons(
         let phase = (base + t * speed * dir).rem_euclid(1.0);
         let x = x0 + (x1 - x0) * phase as f32;
         let alpha = if current >= 0.0 { 150 } else { 125 };
-        painter.circle_filled(egui::pos2(x, y), 1.8, color.gamma_multiply(alpha as f32 / 255.0));
+        painter.circle_filled(
+            egui::pos2(x, y),
+            1.8,
+            color.gamma_multiply(alpha as f32 / 255.0),
+        );
         painter.circle_filled(
             egui::pos2(x, y),
             4.2,
@@ -755,10 +775,7 @@ pub fn draw_mas(ui: &mut Ui, rect: Rect, system: &MasSystem, analysis: &Analysis
             egui::pos2(wall_x, center_y)
         } else {
             egui::pos2(
-                rest_first_left
-                    + (i - 1) as f32 * (mass_w + gap)
-                    + disp_px[i - 1]
-                    + mass_w,
+                rest_first_left + (i - 1) as f32 * (mass_w + gap) + disp_px[i - 1] + mass_w,
                 center_y,
             )
         };
@@ -800,7 +817,11 @@ pub fn draw_mas(ui: &mut Ui, rect: Rect, system: &MasSystem, analysis: &Analysis
         } else {
             VIOLET
         };
-        painter.rect_filled(block.translate(Vec2::new(0.0, 4.0)), CornerRadius::same(7), Color32::from_black_alpha(55));
+        painter.rect_filled(
+            block.translate(Vec2::new(0.0, 4.0)),
+            CornerRadius::same(7),
+            Color32::from_black_alpha(55),
+        );
         painter.rect_filled(block, CornerRadius::same(7), Color32::from_rgb(23, 35, 44));
         painter.rect_stroke(
             block,
@@ -845,7 +866,11 @@ pub fn draw_mas(ui: &mut Ui, rect: Rect, system: &MasSystem, analysis: &Analysis
                 FontId::new(7.8, semi_font()),
                 CYAN,
             );
-            painter.circle_stroke(block.center(), 35.0, Stroke::new(0.8_f32, CYAN.gamma_multiply(0.25)));
+            painter.circle_stroke(
+                block.center(),
+                35.0,
+                Stroke::new(0.8_f32, CYAN.gamma_multiply(0.25)),
+            );
         }
         // Velocidad.
         let v = vel[i];
@@ -933,20 +958,17 @@ pub fn draw_mas(ui: &mut Ui, rect: Rect, system: &MasSystem, analysis: &Analysis
     painter.text(
         egui::pos2(inner.right() - 2.0, inner.bottom() - 19.0),
         Align2::RIGHT_BOTTOM,
-        format!("ζ = {:.2} · ωₙ = {:.2} rad/s", system.classic_zeta(), system.classic_wn()),
+        format!(
+            "ζ = {:.2} · ωₙ = {:.2} rad/s",
+            system.classic_zeta(),
+            system.classic_wn()
+        ),
         FontId::new(8.4, egui::FontFamily::Monospace),
         MUTED,
     );
 }
 
-fn draw_spring(
-    painter: &egui::Painter,
-    from: Pos2,
-    to: Pos2,
-    center_y: f32,
-    k: f64,
-    wall: bool,
-) {
+fn draw_spring(painter: &egui::Painter, from: Pos2, to: Pos2, center_y: f32, k: f64, wall: bool) {
     let length = (to.x - from.x).abs().max(8.0);
     let start = if to.x >= from.x {
         from + Vec2::new(if wall { 3.0 } else { 2.0 }, 0.0)
@@ -969,7 +991,10 @@ fn draw_spring(
         pts.push(egui::pos2(base + dir * coil_w * 0.75, center_y + amp));
     }
     pts.push(egui::pos2(end.x, center_y));
-    painter.add(Shape::line(pts, Stroke::new(1.35_f32, TEXT_SOFT.gamma_multiply(0.9))));
+    painter.add(Shape::line(
+        pts,
+        Stroke::new(1.35_f32, TEXT_SOFT.gamma_multiply(0.9)),
+    ));
     painter.text(
         egui::pos2((from.x + to.x) * 0.5, center_y - amp - 5.0),
         Align2::CENTER_BOTTOM,
@@ -986,8 +1011,14 @@ fn draw_damper(painter: &egui::Painter, from: Pos2, to: Pos2, c: f64) {
     }
     let dir = (to.x - from.x).signum();
     let center = egui::pos2((from.x + to.x) * 0.5, from.y);
-    painter.line_segment([from, egui::pos2(center.x - dir * 16.0, from.y)], Stroke::new(1.3_f32, MUTED));
-    painter.line_segment([egui::pos2(center.x + dir * 16.0, from.y), to], Stroke::new(1.3_f32, MUTED));
+    painter.line_segment(
+        [from, egui::pos2(center.x - dir * 16.0, from.y)],
+        Stroke::new(1.3_f32, MUTED),
+    );
+    painter.line_segment(
+        [egui::pos2(center.x + dir * 16.0, from.y), to],
+        Stroke::new(1.3_f32, MUTED),
+    );
     painter.rect_stroke(
         Rect::from_center_size(center, Vec2::new(32.0, 14.0)),
         CornerRadius::same(3),
@@ -1088,10 +1119,30 @@ pub fn draw_motor(ui: &mut Ui, rect: Rect, system: &MotorSystem, analysis: &Anal
     let wire_y_top = cy - stator_r * 0.7;
     let wire_y_bottom = cy + stator_r * 0.7;
     let motor_left = motor_center.x - stator_r;
-    wire(&painter, egui::pos2(source_x + 22.0, source_y - 18.0), egui::pos2(source_x + 22.0, wire_y_top), BORDER_STRONG);
-    wire(&painter, egui::pos2(source_x + 22.0, wire_y_top), egui::pos2(motor_left + 6.0, wire_y_top), AMBER.gamma_multiply(0.65));
-    wire(&painter, egui::pos2(source_x + 22.0, source_y + 18.0), egui::pos2(source_x + 22.0, wire_y_bottom), BORDER_STRONG);
-    wire(&painter, egui::pos2(source_x + 22.0, wire_y_bottom), egui::pos2(motor_left + 6.0, wire_y_bottom), CYAN.gamma_multiply(0.55));
+    wire(
+        &painter,
+        egui::pos2(source_x + 22.0, source_y - 18.0),
+        egui::pos2(source_x + 22.0, wire_y_top),
+        BORDER_STRONG,
+    );
+    wire(
+        &painter,
+        egui::pos2(source_x + 22.0, wire_y_top),
+        egui::pos2(motor_left + 6.0, wire_y_top),
+        AMBER.gamma_multiply(0.65),
+    );
+    wire(
+        &painter,
+        egui::pos2(source_x + 22.0, source_y + 18.0),
+        egui::pos2(source_x + 22.0, wire_y_bottom),
+        BORDER_STRONG,
+    );
+    wire(
+        &painter,
+        egui::pos2(source_x + 22.0, wire_y_bottom),
+        egui::pos2(motor_left + 6.0, wire_y_bottom),
+        CYAN.gamma_multiply(0.55),
+    );
     draw_electrons(
         &painter,
         motor_left + 6.0,
@@ -1107,7 +1158,13 @@ pub fn draw_motor(ui: &mut Ui, rect: Rect, system: &MotorSystem, analysis: &Anal
     let current_intensity = (system.current().abs()
         / (system.drive.amplitude.abs() / system.r.max(0.1) + 1e-9))
         .clamp(0.0, 1.0) as f32;
-    glow(&painter, motor_center, stator_r * 1.25, AMBER, current_intensity * 0.18);
+    glow(
+        &painter,
+        motor_center,
+        stator_r * 1.25,
+        AMBER,
+        current_intensity * 0.18,
+    );
     painter.circle_filled(motor_center, stator_r + 14.0, Color32::from_rgb(17, 27, 35));
     painter.circle_stroke(
         motor_center,
@@ -1130,7 +1187,10 @@ pub fn draw_motor(ui: &mut Ui, rect: Rect, system: &MotorSystem, analysis: &Anal
             painter.circle_stroke(
                 egui::pos2(center.x, center.y + off),
                 8.0,
-                Stroke::new(1.5_f32, color.gamma_multiply(0.45 + 0.5 * current_intensity)),
+                Stroke::new(
+                    1.5_f32,
+                    color.gamma_multiply(0.45 + 0.5 * current_intensity),
+                ),
             );
         }
         painter.text(
@@ -1149,7 +1209,10 @@ pub fn draw_motor(ui: &mut Ui, rect: Rect, system: &MotorSystem, analysis: &Anal
                 egui::pos2(motor_center.x - stator_r * 0.47, y),
                 egui::pos2(motor_center.x + stator_r * 0.47, y),
             ],
-            Stroke::new(0.7_f32, CYAN.gamma_multiply(0.08 + 0.12 * current_intensity)),
+            Stroke::new(
+                0.7_f32,
+                CYAN.gamma_multiply(0.08 + 0.12 * current_intensity),
+            ),
         );
     }
 
@@ -1165,11 +1228,17 @@ pub fn draw_motor(ui: &mut Ui, rect: Rect, system: &MotorSystem, analysis: &Anal
     let dir = Vec2::new(angle.cos(), angle.sin());
     let perp = Vec2::new(-dir.y, dir.x);
     painter.line_segment(
-        [motor_center + dir * rotor_r * 0.72, motor_center - dir * rotor_r * 0.72],
+        [
+            motor_center + dir * rotor_r * 0.72,
+            motor_center - dir * rotor_r * 0.72,
+        ],
         Stroke::new(8.0_f32, Color32::from_rgb(32, 47, 58)),
     );
     painter.line_segment(
-        [motor_center + dir * rotor_r * 0.7, motor_center - dir * rotor_r * 0.7],
+        [
+            motor_center + dir * rotor_r * 0.7,
+            motor_center - dir * rotor_r * 0.7,
+        ],
         Stroke::new(3.0_f32, ACCENT.gamma_multiply(0.75)),
     );
     painter.circle_filled(motor_center, 8.0, Color32::from_rgb(39, 56, 66));
@@ -1249,7 +1318,10 @@ pub fn draw_motor(ui: &mut Ui, rect: Rect, system: &MotorSystem, analysis: &Anal
             let a = fa + k as f32 * std::f32::consts::PI / 3.0;
             let d = Vec2::new(a.cos(), a.sin());
             painter.line_segment(
-                [fly_center + d * (fly_r * 0.18), fly_center + d * (fly_r * 0.82)],
+                [
+                    fly_center + d * (fly_r * 0.18),
+                    fly_center + d * (fly_r * 0.82),
+                ],
                 Stroke::new(1.5_f32, VIOLET.gamma_multiply(0.45)),
             );
         }
@@ -1286,13 +1358,7 @@ pub fn draw_motor(ui: &mut Ui, rect: Rect, system: &MotorSystem, analysis: &Anal
         let a = angle + std::f32::consts::PI * 0.55;
         let p0 = motor_center + Vec2::new(a.cos(), a.sin()) * r;
         let tangent = Vec2::new(-a.sin(), a.cos());
-        draw_arrow(
-            &painter,
-            p0,
-            p0 + tangent * torque_len,
-            ACCENT,
-            1.5,
-        );
+        draw_arrow(&painter, p0, p0 + tangent * torque_len, ACCENT, 1.5);
     }
 
     // Medidor de velocidad.
@@ -1306,7 +1372,13 @@ pub fn draw_motor(ui: &mut Ui, rect: Rect, system: &MotorSystem, analysis: &Anal
         let a = std::f32::consts::PI + f * std::f32::consts::PI;
         let p0 = gauge_center + Vec2::new(a.cos(), a.sin()) * (gauge_r - 7.0);
         let p1 = gauge_center + Vec2::new(a.cos(), a.sin()) * gauge_r;
-        let color = if f < 0.66 { ACCENT_DARK } else if f < 0.86 { AMBER } else { CORAL };
+        let color = if f < 0.66 {
+            ACCENT_DARK
+        } else if f < 0.86 {
+            AMBER
+        } else {
+            CORAL
+        };
         painter.line_segment([p0, p1], Stroke::new(2.0_f32, color.gamma_multiply(0.7)));
     }
     let ang = std::f32::consts::PI + frac * std::f32::consts::PI;
@@ -1376,6 +1448,472 @@ pub fn draw_motor(ui: &mut Ui, rect: Rect, system: &MotorSystem, analysis: &Anal
     );
 }
 
+// ---------------------------------------------------------------------------
+// Sistemas de fluidos: neumático e hidráulico
+// ---------------------------------------------------------------------------
+
+pub fn draw_fluid(ui: &mut Ui, rect: Rect, system: &FluidSystem, analysis: &Analysis) {
+    let painter = ui.painter_at(rect);
+    canvas_background(&painter, rect);
+    let inner = rect.shrink(18.0);
+    let m = system.stages.len();
+    let pneumatic = system.kind == FluidKind::Pneumatic;
+    let color = if pneumatic { VIOLET } else { CORAL };
+    let flow_color = if pneumatic { CYAN } else { AMBER };
+    let chip_title = if pneumatic {
+        "SISTEMA NEUMÁTICO · R–L–C FLUIDO"
+    } else {
+        "SISTEMA HIDRÁULICO · R–L–C FLUIDO"
+    };
+    title_chip(
+        &painter,
+        inner.min,
+        chip_title,
+        color,
+        color.gamma_multiply(0.10),
+    );
+    title_chip(
+        &painter,
+        inner.min + Vec2::new(292.0, 0.0),
+        &format!("ORDEN {}", analysis.order()),
+        VIOLET,
+        VIOLET_DEEP,
+    );
+
+    let top_y = inner.top() + inner.height() * 0.36;
+    let ground_y = inner.bottom() - 34.0;
+    let left = inner.left() + 26.0;
+    let source_x = left + 30.0;
+    let bus_left = left - 4.0;
+    let bus_right = inner.right() - 8.0;
+
+    // Retorno / referencia.
+    wire(
+        &painter,
+        egui::pos2(bus_left, ground_y),
+        egui::pos2(bus_right, ground_y),
+        BORDER_STRONG,
+    );
+    let mut gx = bus_left + 20.0;
+    while gx < bus_right {
+        painter.line_segment(
+            [
+                egui::pos2(gx, ground_y),
+                egui::pos2(gx + 6.0, ground_y + 7.0),
+            ],
+            Stroke::new(1.0_f32, BORDER_STRONG),
+        );
+        gx += 13.0;
+    }
+
+    // Fuente de presión.
+    let source_center = egui::pos2(source_x, (top_y + ground_y) * 0.5);
+    wire(
+        &painter,
+        egui::pos2(source_x, top_y),
+        egui::pos2(source_x, source_center.y - 28.0),
+        BORDER_STRONG,
+    );
+    wire(
+        &painter,
+        egui::pos2(source_x, source_center.y + 28.0),
+        egui::pos2(source_x, ground_y),
+        BORDER_STRONG,
+    );
+    let p_now = system.drive.value(system.sim.time);
+    let source_intensity =
+        (p_now.abs() / system.drive.amplitude.abs().max(1e-6)).clamp(0.0, 1.0) as f32;
+    glow(
+        &painter,
+        source_center,
+        34.0,
+        if p_now >= 0.0 { color } else { CORAL },
+        source_intensity * 0.45,
+    );
+    painter.circle_filled(source_center, 26.0, CARD);
+    painter.circle_stroke(source_center, 26.0, Stroke::new(1.8_f32, flow_color));
+    waveform_points(
+        source_center,
+        34.0,
+        11.0,
+        system.drive.waveform,
+        system.sim.time,
+        system.drive.frequency,
+        flow_color,
+        &painter,
+    );
+    painter.text(
+        source_center + Vec2::new(0.0, 33.0),
+        Align2::CENTER_TOP,
+        format!("p_s = {} bar", fmt_num(p_now)),
+        FontId::new(9.0, egui::FontFamily::Monospace),
+        flow_color,
+    );
+    painter.text(
+        egui::pos2(source_x - 17.0, source_center.y - 26.0),
+        Align2::RIGHT_CENTER,
+        if pneumatic { "AIRE" } else { "ACEITE" },
+        FontId::new(7.6, semi_font()),
+        color.gamma_multiply(0.8),
+    );
+
+    // Reparto horizontal de etapas.
+    let start_x = source_x + 50.0;
+    let usable = bus_right - start_x - 8.0;
+    let unit = usable / (m as f32 + 1.0);
+    let mut prev_node = start_x;
+    let pressures = system.node_pressures();
+    let flows = system.stage_flows();
+    let t = system.sim.time;
+
+    for k in 0..m {
+        let x_start = start_x + unit * k as f32;
+        let x_end = x_start + unit;
+        let r_left = x_start + unit * 0.08;
+        let r_right = x_start + unit * 0.30;
+        let l_left = x_start + unit * 0.36;
+        let l_right = x_start + unit * 0.62;
+        let c_x = x_start + unit * 0.84;
+
+        wire(
+            &painter,
+            egui::pos2(prev_node, top_y),
+            egui::pos2(r_left, top_y),
+            BORDER_STRONG,
+        );
+        draw_fluid_resistor(
+            &painter,
+            egui::pos2(r_left, top_y),
+            egui::pos2(r_right, top_y),
+            color,
+        );
+        wire(
+            &painter,
+            egui::pos2(r_right, top_y),
+            egui::pos2(l_left, top_y),
+            BORDER_STRONG,
+        );
+        draw_fluid_inertance(
+            &painter,
+            egui::pos2(l_left, top_y),
+            egui::pos2(l_right, top_y),
+            flow_color,
+        );
+        wire(
+            &painter,
+            egui::pos2(l_right, top_y),
+            egui::pos2(c_x, top_y),
+            BORDER_STRONG,
+        );
+        wire(
+            &painter,
+            egui::pos2(c_x, top_y),
+            egui::pos2(x_end, top_y),
+            BORDER_STRONG,
+        );
+        node(&painter, egui::pos2(c_x, top_y), MUTED);
+
+        let p = pressures.get(k).copied().unwrap_or(0.0);
+        let fill = (p / system.drive.amplitude.abs().max(1e-6)).clamp(0.0, 1.15) as f32;
+        draw_fluid_accumulator(
+            &painter,
+            egui::pos2(c_x, (top_y + ground_y) * 0.5 + 10.0),
+            system.stages[k].c_display(),
+            fill,
+            color,
+            pneumatic,
+            t,
+            k,
+        );
+        wire(
+            &painter,
+            egui::pos2(c_x, top_y),
+            egui::pos2(c_x, (top_y + ground_y) * 0.5 - 27.0),
+            BORDER_STRONG,
+        );
+        wire(
+            &painter,
+            egui::pos2(c_x, (top_y + ground_y) * 0.5 + 47.0),
+            egui::pos2(c_x, ground_y),
+            BORDER_STRONG,
+        );
+
+        painter.text(
+            egui::pos2((r_left + r_right) * 0.5, top_y - 22.0),
+            Align2::CENTER_BOTTOM,
+            format!("R{}", sub(k + 1)),
+            FontId::new(9.2, semi_font()),
+            TEXT,
+        );
+        painter.text(
+            egui::pos2((r_left + r_right) * 0.5, top_y - 11.0),
+            Align2::CENTER_BOTTOM,
+            format!("{} bar·s/L", system.fmt_r(k)),
+            FontId::new(7.6, egui::FontFamily::Monospace),
+            MUTED,
+        );
+        painter.text(
+            egui::pos2((l_left + l_right) * 0.5, top_y - 40.0),
+            Align2::CENTER_BOTTOM,
+            format!("L{}", sub(k + 1)),
+            FontId::new(9.2, semi_font()),
+            TEXT,
+        );
+        painter.text(
+            egui::pos2((l_left + l_right) * 0.5, top_y - 29.0),
+            Align2::CENTER_BOTTOM,
+            format!("{} bar·s²/L", system.fmt_l(k)),
+            FontId::new(7.6, egui::FontFamily::Monospace),
+            MUTED,
+        );
+        painter.text(
+            egui::pos2(c_x + 23.0, (top_y + ground_y) * 0.5 + 4.0),
+            Align2::LEFT_CENTER,
+            format!("C{}", sub(k + 1)),
+            FontId::new(9.2, semi_font()),
+            TEXT,
+        );
+        painter.text(
+            egui::pos2(c_x + 23.0, (top_y + ground_y) * 0.5 + 17.0),
+            Align2::LEFT_CENTER,
+            format!("{} L/bar", system.fmt_c(k)),
+            FontId::new(8.0, egui::FontFamily::Monospace),
+            MUTED,
+        );
+        painter.text(
+            egui::pos2(c_x + 23.0, (top_y + ground_y) * 0.5 + 30.0),
+            Align2::LEFT_CENTER,
+            format!("{} bar", fmt_num(p)),
+            FontId::new(8.4, egui::FontFamily::Monospace),
+            color,
+        );
+
+        let q = flows.get(k).copied().unwrap_or(0.0);
+        draw_electrons(&painter, l_left, c_x, top_y, q / 60_000.0, t, k, flow_color);
+
+        painter.text(
+            egui::pos2(x_start + unit * 0.5, inner.bottom() - 12.0),
+            Align2::CENTER_BOTTOM,
+            format!("ETAPA {}", k + 1),
+            FontId::new(8.2, semi_font()),
+            FAINT,
+        );
+        prev_node = x_end;
+    }
+
+    // Carga/fuga opcional.
+    if system.load_enabled {
+        let x = start_x + unit * (m as f32 - 0.16);
+        let load_y = (top_y + ground_y) * 0.55;
+        wire(
+            &painter,
+            egui::pos2(x, top_y),
+            egui::pos2(x, load_y - 18.0),
+            BORDER_STRONG,
+        );
+        wire(
+            &painter,
+            egui::pos2(x, load_y + 18.0),
+            egui::pos2(x, ground_y),
+            BORDER_STRONG,
+        );
+        painter.rect_stroke(
+            Rect::from_center_size(egui::pos2(x, load_y), Vec2::new(12.0, 34.0)),
+            CornerRadius::same(2),
+            Stroke::new(1.4_f32, AMBER),
+            egui::StrokeKind::Inside,
+        );
+        painter.text(
+            egui::pos2(x + 10.0, load_y),
+            Align2::LEFT_CENTER,
+            format!("R_L {} bar·s/L", fmt_num(system.r_load * 1.0e-8)),
+            FontId::new(8.2, egui::FontFamily::Monospace),
+            AMBER,
+        );
+    }
+
+    // Medidor de presión de salida.
+    let gauge_center = egui::pos2(inner.right() - 66.0, inner.bottom() - 74.0);
+    let gauge_r = 40.0;
+    let p_out = system.output();
+    let frac = (p_out / system.drive.amplitude.abs().max(1e-6)).clamp(0.0, 1.2) as f32;
+    for k in 0..=24 {
+        let f = k as f32 / 24.0;
+        let a = std::f32::consts::PI + f * std::f32::consts::PI;
+        let p0 = gauge_center + Vec2::new(a.cos(), a.sin()) * (gauge_r - 7.0);
+        let p1 = gauge_center + Vec2::new(a.cos(), a.sin()) * gauge_r;
+        let tick_color = if f < 0.66 {
+            color.gamma_multiply(0.65)
+        } else if f < 0.9 {
+            AMBER
+        } else {
+            CORAL
+        };
+        painter.line_segment([p0, p1], Stroke::new(1.8_f32, tick_color));
+    }
+    let ang = std::f32::consts::PI + frac.min(1.0) * std::f32::consts::PI;
+    painter.line_segment(
+        [
+            gauge_center,
+            gauge_center + Vec2::new(ang.cos(), ang.sin()) * (gauge_r - 5.0),
+        ],
+        Stroke::new(2.2_f32, TEXT),
+    );
+    painter.circle_filled(gauge_center, 4.0, color);
+    painter.text(
+        gauge_center + Vec2::new(0.0, 16.0),
+        Align2::CENTER_CENTER,
+        format!("{} bar", fmt_num(p_out)),
+        FontId::new(11.0, semi_font()),
+        color,
+    );
+    painter.text(
+        gauge_center + Vec2::new(0.0, 29.0),
+        Align2::CENTER_CENTER,
+        "p_c salida",
+        FontId::new(7.8, egui::FontFamily::Monospace),
+        MUTED,
+    );
+
+    // Telemetría.
+    tag_value(
+        &painter,
+        egui::pos2(inner.left() + 4.0, inner.bottom() - 29.0),
+        "SALIDA",
+        &format!("p_c = {} bar", fmt_num(p_out)),
+        color,
+    );
+    tag_value(
+        &painter,
+        egui::pos2(inner.left() + 148.0, inner.bottom() - 29.0),
+        "CAUDAL",
+        &format!("q = {} L/min", fmt_num(system.flow())),
+        flow_color,
+    );
+    painter.text(
+        egui::pos2(inner.left() + 4.0, inner.top() + 24.0),
+        Align2::LEFT_TOP,
+        format!(
+            "ζ = {:.2} · ωₙ = {:.1} rad/s · fₙ = {:.1} Hz",
+            system.damping_ratio(),
+            system.natural_frequency(),
+            system.natural_frequency() / (2.0 * PI)
+        ),
+        FontId::new(8.2, egui::FontFamily::Monospace),
+        MUTED,
+    );
+    let (status_text, status_color) = stability(analysis);
+    painter.text(
+        egui::pos2(inner.right() - 2.0, inner.bottom() - 4.0),
+        Align2::RIGHT_BOTTOM,
+        status_text,
+        FontId::new(8.7, semi_font()),
+        status_color,
+    );
+}
+
+fn draw_fluid_resistor(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32) {
+    let width = (to.x - from.x).abs().max(10.0);
+    let left = from.x.min(to.x);
+    let mut pts = vec![egui::pos2(left, from.y)];
+    for k in 0..6 {
+        let x = left + width * (k as f32 + 0.5) / 6.0;
+        let y = from.y + if k % 2 == 0 { -7.0 } else { 7.0 };
+        pts.push(egui::pos2(x, y));
+    }
+    pts.push(egui::pos2(left + width, from.y));
+    painter.add(Shape::line(
+        pts,
+        Stroke::new(1.6_f32, color.gamma_multiply(0.9)),
+    ));
+}
+
+fn draw_fluid_inertance(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32) {
+    let length = (to.x - from.x).abs().max(10.0);
+    let left = from.x.min(to.x);
+    let coils = 4;
+    let cw = length / coils as f32;
+    let mut pts = Vec::new();
+    for c in 0..coils {
+        let cx = left + cw * (c as f32 + 0.5);
+        for s in 0..=8 {
+            let th = std::f32::consts::PI * s as f32 / 8.0;
+            pts.push(egui::pos2(
+                cx - cw * 0.5 * th.cos(),
+                from.y - cw * 0.5 * th.sin(),
+            ));
+        }
+    }
+    painter.add(Shape::line(
+        pts,
+        Stroke::new(1.5_f32, color.gamma_multiply(0.9)),
+    ));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_fluid_accumulator(
+    painter: &egui::Painter,
+    center: Pos2,
+    capacitance: f64,
+    fill: f32,
+    color: Color32,
+    pneumatic: bool,
+    t: f64,
+    seed: usize,
+) {
+    let w = 30.0;
+    let h = 46.0;
+    let rect = Rect::from_center_size(center, Vec2::new(w, h));
+    painter.rect_filled(rect, CornerRadius::same(5), Color32::from_rgb(12, 20, 27));
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(5),
+        Stroke::new(1.3_f32, color.gamma_multiply(0.65)),
+        egui::StrokeKind::Inside,
+    );
+    let level = (fill.clamp(0.0, 1.0) * (h - 6.0)).max(1.0);
+    let liquid = Rect::from_min_max(
+        egui::pos2(rect.left() + 3.0, rect.bottom() - 3.0 - level),
+        egui::pos2(rect.right() - 3.0, rect.bottom() - 3.0),
+    );
+    painter.rect_filled(
+        liquid,
+        CornerRadius::same(3),
+        color.gamma_multiply(if pneumatic { 0.25 } else { 0.45 }),
+    );
+    if pneumatic {
+        // Burbujas de aire.
+        for k in 0..3 {
+            let phase = (t * 0.7 + k as f64 * 0.31 + seed as f64 * 0.17).fract() as f32;
+            let bx = rect.left() + 7.0 + (k as f32 * 7.0) % (w - 12.0);
+            let by = liquid.bottom() - phase * liquid.height().max(1.0);
+            painter.circle_filled(egui::pos2(bx, by), 1.4, color.gamma_multiply(0.65));
+        }
+    } else {
+        painter.line_segment(
+            [
+                egui::pos2(liquid.left(), liquid.top()),
+                egui::pos2(liquid.right(), liquid.top()),
+            ],
+            Stroke::new(1.0_f32, color.gamma_multiply(0.9)),
+        );
+    }
+    painter.text(
+        egui::pos2(center.x, rect.top() - 3.0),
+        Align2::CENTER_BOTTOM,
+        if pneumatic { "AIRE" } else { "ACEITE" },
+        FontId::new(7.0, semi_font()),
+        color.gamma_multiply(0.8),
+    );
+    painter.text(
+        egui::pos2(center.x, rect.bottom() + 4.0),
+        Align2::CENTER_TOP,
+        format!("{} L/bar", fmt_num(capacitance)),
+        FontId::new(7.0, egui::FontFamily::Monospace),
+        FAINT,
+    );
+}
+
 fn subscript(n: usize) -> &'static str {
     match n {
         1 => "₁",
@@ -1402,11 +1940,9 @@ pub fn draw_drive_legend(painter: &egui::Painter, rect: Rect, drive: &Drive) {
             "{} · {} {}",
             drive.waveform.label(),
             fmt_num(drive.amplitude),
-            if drive.waveform == Waveform::Step { "V" } else { "V" }
+            "V"
         ),
         FontId::new(8.7, egui::FontFamily::Monospace),
         MUTED,
     );
 }
-
-

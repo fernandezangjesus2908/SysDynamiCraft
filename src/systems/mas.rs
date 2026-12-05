@@ -167,11 +167,7 @@ impl MasSystem {
     }
 
     pub fn output(&self) -> f64 {
-        self.sim
-            .x
-            .get(self.output_index)
-            .copied()
-            .unwrap_or(0.0)
+        self.sim.x.get(self.output_index).copied().unwrap_or(0.0)
     }
 
     pub fn aux(&self) -> f64 {

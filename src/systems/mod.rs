@@ -1,3 +1,4 @@
+pub mod fluid;
 pub mod mas;
 pub mod motor;
 pub mod rlc;
@@ -17,14 +18,26 @@ pub enum Lab {
     Rlc,
     Mas,
     Motor,
+    Pneumatic,
+    Hydraulic,
 }
 
 impl Lab {
+    pub const ALL: [Self; 5] = [
+        Self::Rlc,
+        Self::Mas,
+        Self::Motor,
+        Self::Pneumatic,
+        Self::Hydraulic,
+    ];
+
     pub fn title(self) -> &'static str {
         match self {
             Self::Rlc => "Circuito RLC",
             Self::Mas => "Masa–resorte",
             Self::Motor => "Motor DC",
+            Self::Pneumatic => "Sistema neumático",
+            Self::Hydraulic => "Sistema hidráulico",
         }
     }
 
@@ -33,6 +46,8 @@ impl Lab {
             Self::Rlc => "RLC",
             Self::Mas => "M.A.S.",
             Self::Motor => "Motor",
+            Self::Pneumatic => "Neumático",
+            Self::Hydraulic => "Hidráulico",
         }
     }
 
@@ -41,6 +56,8 @@ impl Lab {
             Self::Rlc => "Red escalera R–L–C",
             Self::Mas => "Cadena mecánica acoplada",
             Self::Motor => "Armadura + inercia",
+            Self::Pneumatic => "Aire comprimido · R–L–C",
+            Self::Hydraulic => "Aceite a presión · R–L–C",
         }
     }
 
@@ -55,6 +72,12 @@ impl Lab {
             Self::Motor => {
                 "Motor de continua con dinámica eléctrica y mecánica. Acopla un volante flexible para excitar el eje."
             }
+            Self::Pneumatic => {
+                "Línea de aire comprimido con orificio, inercia del aire y acumulador. Un R–L–C fluido de segundo orden."
+            }
+            Self::Hydraulic => {
+                "Circuito hidráulico con válvula, columna de aceite y acumulador. Un R–L–C fluido de segundo orden."
+            }
         }
     }
 
@@ -63,6 +86,7 @@ impl Lab {
             Self::Rlc => "v_s(t)",
             Self::Mas => "F(t)",
             Self::Motor => "v_a(t)",
+            Self::Pneumatic | Self::Hydraulic => "p_s(t)",
         }
     }
 
@@ -71,6 +95,7 @@ impl Lab {
             Self::Rlc => "v_C(t)",
             Self::Mas => "x(t)",
             Self::Motor => "ω(t)",
+            Self::Pneumatic | Self::Hydraulic => "p_c(t)",
         }
     }
 
@@ -79,6 +104,7 @@ impl Lab {
             Self::Rlc => "V",
             Self::Mas => "m",
             Self::Motor => "rad/s",
+            Self::Pneumatic | Self::Hydraulic => "bar",
         }
     }
 
@@ -87,6 +113,7 @@ impl Lab {
             Self::Rlc => "i_L(t)",
             Self::Mas => "v(t)",
             Self::Motor => "i_a(t)",
+            Self::Pneumatic | Self::Hydraulic => "q(t)",
         }
     }
 
@@ -95,6 +122,7 @@ impl Lab {
             Self::Rlc => "A",
             Self::Mas => "m/s",
             Self::Motor => "A",
+            Self::Pneumatic | Self::Hydraulic => "L/min",
         }
     }
 }

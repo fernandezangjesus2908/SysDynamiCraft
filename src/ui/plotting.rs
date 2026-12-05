@@ -93,13 +93,7 @@ pub struct ScopeStyle {
     pub show_input: bool,
 }
 
-pub fn draw_scope(
-    ui: &mut Ui,
-    rect: Rect,
-    trace: &Trace,
-    style: &ScopeStyle,
-    response: &Response,
-) {
+pub fn draw_scope(ui: &mut Ui, rect: Rect, trace: &Trace, style: &ScopeStyle, response: &Response) {
     let painter = ui.painter_at(rect);
     plot_bg(&painter, rect);
     let plot = Rect::from_min_max(
@@ -167,10 +161,7 @@ pub fn draw_scope(
         let strong = tick.abs() < 1e-10;
         painter.line_segment(
             [egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)],
-            Stroke::new(
-                1.0_f32,
-                if strong { AXIS } else { GRID },
-            ),
+            Stroke::new(1.0_f32, if strong { AXIS } else { GRID }),
         );
         painter.text(
             egui::pos2(plot.left() - 7.0, y),
@@ -263,11 +254,7 @@ pub fn draw_scope(
                     Stroke::new(1.0_f32, TEXT_SOFT.gamma_multiply(0.45)),
                 );
                 let y = map_y(trace.output[idx], y0, y1, plot);
-                painter.circle_stroke(
-                    egui::pos2(x, y),
-                    4.0,
-                    Stroke::new(1.0_f32, ACCENT),
-                );
+                painter.circle_stroke(egui::pos2(x, y), 4.0, Stroke::new(1.0_f32, ACCENT));
                 let text = format!(
                     "t {:>6.2}s   {} {:.4} {}",
                     trace.t[idx],
@@ -318,12 +305,7 @@ fn nearest_index(times: &[f64], t: f64) -> Option<usize> {
 // Retrato de fase
 // ---------------------------------------------------------------------------
 
-pub fn draw_phase_portrait(
-    ui: &mut Ui,
-    rect: Rect,
-    trace: &Trace,
-    lab: Lab,
-) {
+pub fn draw_phase_portrait(ui: &mut Ui, rect: Rect, trace: &Trace, lab: Lab) {
     let painter = ui.painter_at(rect);
     plot_bg(&painter, rect);
     let plot = rect.shrink2(Vec2::new(28.0, 16.0));
@@ -403,10 +385,7 @@ pub fn draw_phase_portrait(
                 ACCENT.b(),
                 (20.0 + 180.0 * alpha) as u8,
             );
-            painter.line_segment(
-                [points[i - 1], points[i]],
-                Stroke::new(1.2_f32, color),
-            );
+            painter.line_segment([points[i - 1], points[i]], Stroke::new(1.2_f32, color));
         }
         if let Some(last) = points.last() {
             painter.circle_filled(*last, 5.0, ACCENT.gamma_multiply(0.2));
@@ -552,7 +531,14 @@ fn draw_bode_panel(
         let y = y_of(tick);
         painter.line_segment(
             [egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)],
-            Stroke::new(1.0_f32, if tick.abs() < 1e-9 && matches!(panel, BodePanel::Magnitude) { AXIS } else { GRID }),
+            Stroke::new(
+                1.0_f32,
+                if tick.abs() < 1e-9 && matches!(panel, BodePanel::Magnitude) {
+                    AXIS
+                } else {
+                    GRID
+                },
+            ),
         );
         painter.text(
             egui::pos2(plot.left() - 6.0, y),
@@ -578,7 +564,10 @@ fn draw_bode_panel(
         BodePanel::Phase => CYAN,
     };
     if points.len() > 1 {
-        painter.add(Shape::line(points.clone(), Stroke::new(4.0_f32, color.gamma_multiply(0.09))));
+        painter.add(Shape::line(
+            points.clone(),
+            Stroke::new(4.0_f32, color.gamma_multiply(0.09)),
+        ));
         painter.add(Shape::line(points, Stroke::new(1.5_f32, color)));
     }
 
@@ -615,9 +604,17 @@ fn draw_bode_panel(
                 let text = format!(
                     "ω {:>8.3} rad/s   {} {:.2} {}",
                     p.omega,
-                    if matches!(panel, BodePanel::Magnitude) { "|H|" } else { "∠" },
+                    if matches!(panel, BodePanel::Magnitude) {
+                        "|H|"
+                    } else {
+                        "∠"
+                    },
                     v,
-                    if matches!(panel, BodePanel::Magnitude) { "dB" } else { "°" }
+                    if matches!(panel, BodePanel::Magnitude) {
+                        "dB"
+                    } else {
+                        "°"
+                    }
                 );
                 let galley = painter.layout_no_wrap(
                     text,
@@ -688,7 +685,11 @@ pub fn draw_pole_zero(
     bound = bound.clamp(0.5, 1e6);
     let aspect = (plot.width() / plot.height().max(1.0)) as f64;
     let x_half = if aspect >= 1.0 { bound * aspect } else { bound };
-    let y_half = if aspect >= 1.0 { bound } else { bound / aspect.max(0.2) };
+    let y_half = if aspect >= 1.0 {
+        bound
+    } else {
+        bound / aspect.max(0.2)
+    };
     let x0 = -x_half;
     let x1 = x_half;
     let y0 = -y_half;
@@ -705,9 +706,19 @@ pub fn draw_pole_zero(
             Color32::from_rgba_unmultiplied(255, 111, 112, 11),
         );
         let center = egui::pos2(x_of(0.0), y_of(0.0));
-        let radius = (x_of(1.0) - x_of(0.0)).abs().min((y_of(0.0) - y_of(1.0)).abs());
-        painter.circle_filled(center, radius, Color32::from_rgba_unmultiplied(77, 225, 191, 10));
-        painter.circle_stroke(center, radius, Stroke::new(1.2_f32, ACCENT_DARK.gamma_multiply(0.8)));
+        let radius = (x_of(1.0) - x_of(0.0))
+            .abs()
+            .min((y_of(0.0) - y_of(1.0)).abs());
+        painter.circle_filled(
+            center,
+            radius,
+            Color32::from_rgba_unmultiplied(77, 225, 191, 10),
+        );
+        painter.circle_stroke(
+            center,
+            radius,
+            Stroke::new(1.2_f32, ACCENT_DARK.gamma_multiply(0.8)),
+        );
         painter.text(
             egui::pos2(center.x + radius * 0.71, center.y - radius * 0.71),
             Align2::LEFT_BOTTOM,
@@ -782,7 +793,11 @@ pub fn draw_pole_zero(
             continue;
         }
         let color = if discrete {
-            if p.abs() < 1.0 { VIOLET } else { CORAL }
+            if p.abs() < 1.0 {
+                VIOLET
+            } else {
+                CORAL
+            }
         } else if p.re < 0.0 {
             VIOLET
         } else if p.re > 1e-9 {
@@ -892,10 +907,7 @@ pub fn draw_step_response(ui: &mut Ui, rect: Rect, analysis: &Analysis) {
             if plot.expand(2.0).contains(egui::pos2(plot.left(), y)) {
                 dashed_line(
                     &painter,
-                    &[
-                        egui::pos2(plot.left(), y),
-                        egui::pos2(plot.right(), y),
-                    ],
+                    &[egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)],
                     Stroke::new(1.0_f32, AMBER.gamma_multiply(0.45)),
                 );
             }
@@ -907,7 +919,10 @@ pub fn draw_step_response(ui: &mut Ui, rect: Rect, analysis: &Analysis) {
         .map(|&(t, y)| egui::pos2(map_x(t, 0.0, x1, plot), map_y(y, y0, y1, plot)))
         .collect();
     if pts.len() > 1 {
-        painter.add(Shape::line(pts.clone(), Stroke::new(4.0_f32, CYAN.gamma_multiply(0.08))));
+        painter.add(Shape::line(
+            pts.clone(),
+            Stroke::new(4.0_f32, CYAN.gamma_multiply(0.08)),
+        ));
         painter.add(Shape::line(pts, Stroke::new(1.5_f32, CYAN)));
     }
     painter.text(
@@ -954,15 +969,24 @@ pub fn matrix_ui(
             let top = rect.top() + 4.0;
             let bottom = rect.bottom() - 4.0;
             painter.line_segment(
-                [egui::pos2(rect.left() + 3.0, top), egui::pos2(rect.left() + 3.0, bottom)],
+                [
+                    egui::pos2(rect.left() + 3.0, top),
+                    egui::pos2(rect.left() + 3.0, bottom),
+                ],
                 Stroke::new(1.2_f32, BORDER_STRONG),
             );
             painter.line_segment(
-                [egui::pos2(rect.left() + 3.0, top), egui::pos2(rect.left() + 9.0, top)],
+                [
+                    egui::pos2(rect.left() + 3.0, top),
+                    egui::pos2(rect.left() + 9.0, top),
+                ],
                 Stroke::new(1.2_f32, BORDER_STRONG),
             );
             painter.line_segment(
-                [egui::pos2(rect.left() + 3.0, bottom), egui::pos2(rect.left() + 9.0, bottom)],
+                [
+                    egui::pos2(rect.left() + 3.0, bottom),
+                    egui::pos2(rect.left() + 9.0, bottom),
+                ],
                 Stroke::new(1.2_f32, BORDER_STRONG),
             );
             let right = rect.right() - 3.0;
@@ -997,11 +1021,7 @@ pub fn matrix_ui(
 pub fn root_list_ui(ui: &mut Ui, roots: &[Complex], color: Color32, title: &str) {
     ui.label(RichText::new(title).font(semi(10.2)).color(MUTED));
     if roots.is_empty() {
-        ui.label(
-            RichText::new("—")
-                .font(mono(10.0))
-                .color(FAINT),
-        );
+        ui.label(RichText::new("—").font(mono(10.0)).color(FAINT));
         return;
     }
     for (i, z) in roots.iter().take(10).enumerate() {

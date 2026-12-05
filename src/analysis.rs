@@ -3,9 +3,7 @@
 
 use std::f64::consts::PI;
 
-use crate::math::{
-    fmt_num, nice_ticks, roots, Complex, Poly, StateSpace, TransferFunction,
-};
+use crate::math::{fmt_num, nice_ticks, roots, Complex, Poly, StateSpace, TransferFunction};
 
 #[derive(Clone, Debug)]
 pub struct BodePoint {
@@ -114,10 +112,7 @@ impl Analysis {
 }
 
 fn classify(poles: &[Complex], tf: &TransferFunction) -> Metrics {
-    let max_re = poles
-        .iter()
-        .map(|p| p.re)
-        .fold(f64::NEG_INFINITY, f64::max);
+    let max_re = poles.iter().map(|p| p.re).fold(f64::NEG_INFINITY, f64::max);
     let stable = poles.iter().all(|p| p.re < -1e-8);
     let marginal = !stable && max_re.abs() <= 1e-6;
     Metrics {
@@ -129,11 +124,7 @@ fn classify(poles: &[Complex], tf: &TransferFunction) -> Metrics {
 }
 
 fn dominant_pole(poles: &[Complex]) -> Option<Complex> {
-    let mut candidates: Vec<Complex> = poles
-        .iter()
-        .copied()
-        .filter(|p| p.abs() > 1e-10)
-        .collect();
+    let mut candidates: Vec<Complex> = poles.iter().copied().filter(|p| p.abs() > 1e-10).collect();
     if candidates.is_empty() {
         return None;
     }
@@ -198,7 +189,8 @@ fn step_response(
     }
 
     let final_value = if stable {
-        base.dc_gain.unwrap_or_else(|| samples.last().map(|v| v.1).unwrap_or(0.0))
+        base.dc_gain
+            .unwrap_or_else(|| samples.last().map(|v| v.1).unwrap_or(0.0))
     } else {
         samples.last().map(|v| v.1).unwrap_or(0.0)
     };
@@ -304,9 +296,7 @@ fn bandwidth_hz(bode: &[BodePoint], dc_gain: Option<f64>) -> Option<f64> {
     for pair in bode.windows(2) {
         let a = &pair[0];
         let b = &pair[1];
-        if (a.mag_db - target).signum() != (b.mag_db - target).signum()
-            || a.mag_db <= target
-        {
+        if (a.mag_db - target).signum() != (b.mag_db - target).signum() || a.mag_db <= target {
             if a.mag_db <= target && b.mag_db <= target {
                 let frac = (target - a.mag_db) / (b.mag_db - a.mag_db).max(1e-15);
                 let omega = a.omega * (b.omega / a.omega).powf(frac.clamp(0.0, 1.0));

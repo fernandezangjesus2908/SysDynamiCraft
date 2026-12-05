@@ -1,1 +1,5 @@
 /target/
+/packaging/appimage/build/
+/packaging/appimage/tools/
+/dist/*.AppImage
+/dist/*.exe

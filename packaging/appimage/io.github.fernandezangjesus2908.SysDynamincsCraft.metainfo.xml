@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.fernandezangjesus2908.SysDynamincsCraft</id>
+  <name>SysDynamincsCraft</name>
+  <summary>Laboratorio interactivo de sistemas dinámicos</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      SysDynamincsCraft permite construir, simular y analizar circuitos RLC,
+      cadenas masa–resorte, motores DC y sistemas de fluidos neumáticos e
+      hidráulicos. Calcula la función de transferencia, los polos y ceros, el
+      diagrama de Bode, la discretización por Tustin y la respuesta temporal.
+    </p>
+  </description>
+  <launchable type="desktop-id">SysDynamincsCraft.desktop</launchable>
+  <url type="homepage">https://github.com/fernandezangjesus2908/SysDynamincsCraft</url>
+  <developer_name>SysDynamincsCraft contributors</developer_name>
+  <categories>
+    <category>Education</category>
+    <category>Science</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+</component>

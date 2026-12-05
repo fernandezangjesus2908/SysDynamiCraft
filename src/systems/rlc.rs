@@ -46,7 +46,10 @@ impl RlcSystem {
             drive: Drive::new(Waveform::Step, 10.0, 0.8),
             sim: SimCore::new(2),
             model: CachedAnalysis {
-                analysis: Analysis::new(StateSpace::new(Mat::zeros(1, 1), vec![0.0], vec![0.0], 0.0), DEFAULT_TS),
+                analysis: Analysis::new(
+                    StateSpace::new(Mat::zeros(1, 1), vec![0.0], vec![0.0], 0.0),
+                    DEFAULT_TS,
+                ),
                 key: 0,
             },
         };
@@ -236,7 +239,11 @@ impl RlcSystem {
             fmt_num(self.r),
             self.stages.len(),
             if self.stages.len() == 1 { "" } else { "s" },
-            if self.load_enabled { "activa" } else { "abierta" }
+            if self.load_enabled {
+                "activa"
+            } else {
+                "abierta"
+            }
         )
     }
 }

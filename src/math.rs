@@ -93,6 +93,7 @@ impl Mul for Complex {
     }
 }
 
+#[allow(clippy::suspicious_arithmetic_impl)]
 impl Div for Complex {
     type Output = Self;
     fn div(self, rhs: Self) -> Self {
@@ -203,7 +204,13 @@ impl Poly {
         if self.c.len() <= 1 {
             return Self::zero();
         }
-        Self::new(self.c[1..].iter().enumerate().map(|(i, &v)| v * (i + 1) as f64).collect())
+        Self::new(
+            self.c[1..]
+                .iter()
+                .enumerate()
+                .map(|(i, &v)| v * (i + 1) as f64)
+                .collect(),
+        )
     }
 
     /// Normaliza para que el coeficiente de mayor grado sea 1.
@@ -254,14 +261,11 @@ pub fn roots(poly: &Poly) -> Vec<Complex> {
         d[j] = c[n - j] / lead;
     }
 
-    let max_coeff = d[1..]
-        .iter()
-        .map(|v| v.abs())
-        .fold(0.0_f64, f64::max);
+    let max_coeff = d[1..].iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
     let radius = (1.0 + max_coeff).max(0.25).min(1e5);
     let mut z: Vec<Complex> = (0..n)
         .map(|k| {
-            let theta = 2.0 * PI * k as f64 / n as f64 + 0.523_598_775_6;
+            let theta = 2.0 * PI * k as f64 / n as f64 + std::f64::consts::FRAC_PI_6;
             Complex::from_polar(radius, theta)
         })
         .collect();
@@ -343,7 +347,11 @@ fn quadratic_roots(c: f64, b: f64, a: f64) -> Vec<Complex> {
         let sq = disc.sqrt();
         // Fórmula estable.
         let q = -0.5 * (b + b.signum() * sq);
-        let r1 = if q.abs() < 1e-300 { -b / (2.0 * a) } else { q / a };
+        let r1 = if q.abs() < 1e-300 {
+            -b / (2.0 * a)
+        } else {
+            q / a
+        };
         let r2 = if q.abs() < 1e-300 { r1 } else { c / q };
         vec![Complex::new(r1, 0.0), Complex::new(r2, 0.0)]
     } else {
@@ -714,7 +722,11 @@ pub fn fmt_poly(poly: &Poly, variable: &str) -> String {
             }
         };
         if parts.is_empty() {
-            parts.push(if coeff < 0.0 { format!("−{term}") } else { term });
+            parts.push(if coeff < 0.0 {
+                format!("−{term}")
+            } else {
+                term
+            });
         } else if coeff < 0.0 {
             parts.push(format!(" − {term}"));
         } else {
