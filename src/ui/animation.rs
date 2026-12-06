@@ -86,13 +86,32 @@ fn tag_value(painter: &egui::Painter, pos: Pos2, label: &str, value: &str, color
     );
 }
 
-fn stability(analysis: &Analysis) -> (&'static str, Color32) {
-    if analysis.metrics.stable {
-        ("● ESTABLE", GREEN)
-    } else if analysis.metrics.marginal {
-        ("● MARGINAL", AMBER)
+/// Telemetría inferior de las animaciones. Reparte las etiquetas en una o dos
+/// filas según el ancho disponible para que no se pisen en ventanas estrechas.
+fn telemetry(painter: &egui::Painter, inner: Rect, items: &[(&str, String, Color32)]) {
+    let count = items.len();
+    if count == 0 {
+        return;
+    }
+    let cols = if count <= 2 || inner.width() >= 470.0 {
+        count
     } else {
-        ("● INESTABLE", CORAL)
+        2
+    };
+    let rows = count.div_ceil(cols);
+    let col_w = inner.width() / cols as f32;
+    let bottom = inner.bottom() - 3.0;
+    for (i, (label, value, color)) in items.iter().enumerate() {
+        let row = i / cols;
+        let col = i % cols;
+        let y = bottom - (rows - 1 - row) as f32 * 30.0 - 24.0;
+        tag_value(
+            painter,
+            egui::pos2(inner.left() + 3.0 + col as f32 * col_w, y),
+            label,
+            value,
+            *color,
+        );
     }
 }
 
@@ -577,45 +596,36 @@ pub fn draw_rlc(ui: &mut Ui, rect: Rect, system: &RlcSystem, analysis: &Analysis
     );
 
     // Telemetría inferior.
-    let bottom = inner.bottom() - 1.0;
-    tag_value(
+    telemetry(
         &painter,
-        egui::pos2(inner.left() + 4.0, bottom - 28.0),
-        "SALIDA",
-        &format!("v_C = {} V", fmt_num(system.output())),
-        ACCENT,
-    );
-    tag_value(
-        &painter,
-        egui::pos2(inner.left() + 130.0, bottom - 28.0),
-        "CORRIENTE",
-        &format!("i_L = {} A", fmt_num(system.aux())),
-        CYAN,
-    );
-    tag_value(
-        &painter,
-        egui::pos2(inner.left() + 260.0, bottom - 28.0),
-        "ENERGÍA C",
-        &format!(
-            "E = {} J",
-            fmt_num(
-                system
-                    .capacitor_voltages()
-                    .iter()
-                    .zip(system.stages.iter())
-                    .map(|(v, s)| 0.5 * s.c * v * v)
-                    .sum()
-            )
-        ),
-        VIOLET,
-    );
-    let (status_text, status_color) = stability(analysis);
-    painter.text(
-        egui::pos2(inner.right() - 4.0, bottom - 4.0),
-        Align2::RIGHT_BOTTOM,
-        status_text,
-        FontId::new(8.7, semi_font()),
-        status_color,
+        inner,
+        &[
+            (
+                "SALIDA",
+                format!("v_C = {} V", fmt_num(system.output())),
+                ACCENT,
+            ),
+            (
+                "CORRIENTE",
+                format!("i_L = {} A", fmt_num(system.aux())),
+                CYAN,
+            ),
+            (
+                "ENERGÍA C",
+                format!(
+                    "E = {} J",
+                    fmt_num(
+                        system
+                            .capacitor_voltages()
+                            .iter()
+                            .zip(system.stages.iter())
+                            .map(|(v, s)| 0.5 * s.c * v * v)
+                            .sum()
+                    )
+                ),
+                VIOLET,
+            ),
+        ],
     );
     let _ = amplitude;
 }
@@ -922,49 +932,30 @@ pub fn draw_mas(ui: &mut Ui, rect: Rect, system: &MasSystem, analysis: &Analysis
     }
 
     // Telemetría.
-    tag_value(
+    telemetry(
         &painter,
-        egui::pos2(inner.left() + 3.0, inner.bottom() - 29.0),
-        "SALIDA",
-        &format!(
-            "x{} = {} m",
-            subscript(system.output_index + 1),
-            fmt_num(system.output())
-        ),
-        CYAN,
-    );
-    tag_value(
-        &painter,
-        egui::pos2(inner.left() + 146.0, inner.bottom() - 29.0),
-        "VELOCIDAD",
-        &format!("v = {} m/s", fmt_num(system.aux())),
-        ACCENT,
-    );
-    tag_value(
-        &painter,
-        egui::pos2(inner.left() + 294.0, inner.bottom() - 29.0),
-        "ACOPLAMIENTO",
-        &format!("k = {} N/m", fmt_num(system.springs[0])),
-        VIOLET,
-    );
-    let (status_text, status_color) = stability(analysis);
-    painter.text(
-        egui::pos2(inner.right() - 2.0, inner.bottom() - 4.0),
-        Align2::RIGHT_BOTTOM,
-        status_text,
-        FontId::new(8.7, semi_font()),
-        status_color,
-    );
-    painter.text(
-        egui::pos2(inner.right() - 2.0, inner.bottom() - 19.0),
-        Align2::RIGHT_BOTTOM,
-        format!(
-            "ζ = {:.2} · ωₙ = {:.2} rad/s",
-            system.classic_zeta(),
-            system.classic_wn()
-        ),
-        FontId::new(8.4, egui::FontFamily::Monospace),
-        MUTED,
+        inner,
+        &[
+            (
+                "SALIDA",
+                format!(
+                    "x{} = {} m",
+                    subscript(system.output_index + 1),
+                    fmt_num(system.output())
+                ),
+                CYAN,
+            ),
+            (
+                "VELOCIDAD",
+                format!("v = {} m/s", fmt_num(system.aux())),
+                ACCENT,
+            ),
+            (
+                "ACOPLAMIENTO",
+                format!("k = {} N/m", fmt_num(system.springs[0])),
+                VIOLET,
+            ),
+        ],
     );
 }
 
@@ -1405,47 +1396,31 @@ pub fn draw_motor(ui: &mut Ui, rect: Rect, system: &MotorSystem, analysis: &Anal
     );
 
     // Telemetría.
-    tag_value(
-        &painter,
-        egui::pos2(inner.left() + 3.0, inner.bottom() - 29.0),
-        "VELOCIDAD",
-        &format!("ω = {} rad/s", fmt_num(system.speed())),
-        ACCENT,
-    );
-    tag_value(
-        &painter,
-        egui::pos2(inner.left() + 152.0, inner.bottom() - 29.0),
-        "CORRIENTE",
-        &format!("i_a = {} A", fmt_num(system.current())),
-        CYAN,
-    );
-    let mut x = inner.left() + 294.0;
-    tag_value(
-        &painter,
-        egui::pos2(x, inner.bottom() - 29.0),
-        "PAR",
-        &format!("τ = {} N·m", fmt_num(torque)),
-        AMBER,
-    );
+    let mut items = vec![
+        (
+            "VELOCIDAD",
+            format!("ω = {} rad/s", fmt_num(system.speed())),
+            ACCENT,
+        ),
+        (
+            "CORRIENTE",
+            format!("i_a = {} A", fmt_num(system.current())),
+            CYAN,
+        ),
+        (
+            "PAR",
+            format!("τ = {} N·m", fmt_num(torque)),
+            AMBER,
+        ),
+    ];
     if loaded {
-        x += 140.0;
-        tag_value(
-            &painter,
-            egui::pos2(x, inner.bottom() - 29.0),
+        items.push((
             "EJE",
-            &format!("θ = {} rad", fmt_num(system.theta_motor())),
+            format!("θ = {} rad", fmt_num(system.theta_motor())),
             VIOLET,
-        );
+        ));
     }
-
-    let (status_text, status_color) = stability(analysis);
-    painter.text(
-        egui::pos2(inner.right() - 2.0, inner.bottom() - 4.0),
-        Align2::RIGHT_BOTTOM,
-        status_text,
-        FontId::new(8.7, semi_font()),
-        status_color,
-    );
+    telemetry(&painter, inner, &items);
 }
 
 // ---------------------------------------------------------------------------
@@ -1851,19 +1826,21 @@ pub fn draw_fluid(ui: &mut Ui, rect: Rect, system: &FluidSystem, analysis: &Anal
     );
 
     // Telemetría.
-    tag_value(
+    telemetry(
         &painter,
-        egui::pos2(inner.left() + 4.0, inner.bottom() - 29.0),
-        "SALIDA",
-        &format!("p_c = {} bar", fmt_num(p_out)),
-        color,
-    );
-    tag_value(
-        &painter,
-        egui::pos2(inner.left() + 148.0, inner.bottom() - 29.0),
-        "CAUDAL",
-        &format!("q = {} L/min", fmt_num(system.flow())),
-        flow_color,
+        inner,
+        &[
+            (
+                "SALIDA",
+                format!("p_c = {} bar", fmt_num(p_out)),
+                color,
+            ),
+            (
+                "CAUDAL",
+                format!("q = {} L/min", fmt_num(system.flow())),
+                flow_color,
+            ),
+        ],
     );
     painter.text(
         egui::pos2(inner.left() + 4.0, inner.top() + 24.0),
@@ -1876,14 +1853,6 @@ pub fn draw_fluid(ui: &mut Ui, rect: Rect, system: &FluidSystem, analysis: &Anal
         ),
         FontId::new(8.2, egui::FontFamily::Monospace),
         MUTED,
-    );
-    let (status_text, status_color) = stability(analysis);
-    painter.text(
-        egui::pos2(inner.right() - 2.0, inner.bottom() - 4.0),
-        Align2::RIGHT_BOTTOM,
-        status_text,
-        FontId::new(8.7, semi_font()),
-        status_color,
     );
 }
 

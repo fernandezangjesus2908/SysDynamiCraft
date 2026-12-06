@@ -33,6 +33,22 @@ actualiza automáticamente la función de transferencia, los polos, el Bode, la
 discretización y la respuesta temporal. El laboratorio neumático admite además
 una tobera–aleta (un estado) y un fuelle (dos estados) como accesorios opcionales.
 
+## Vistas globales
+
+La barra superior organiza la aplicación en tres vistas independientes:
+
+| Vista | Contenido |
+|---|---|
+| **Sistemas dinámicos** | Los cinco laboratorios, la vista física, los controles, el monitor y el análisis dinámico. |
+| **Osciloscopio y control** | Dos osciloscopios grandes (lazo abierto y lazo de control) ejecutándose a la vez, miniatura animada del sistema y los mismos controles de la vista de sistemas. |
+| **Diagrama de bloques** | Diagramas vectoriales de lazo abierto y cerrado, fórmulas `C(s)`, `P(s)`, `L(s)` y `T(s)`, y biblioteca de sensores genéricos. |
+
+La configuración es un espejo: cambiar un parámetro, la excitación o la
+regulación en **Sistemas dinámicos** actualiza **Osciloscopio y control**, y
+viceversa. Las pestañas de los cinco laboratorios solo aparecen dentro de
+**Sistemas dinámicos**; los atajos `1`–`5` siguen cambiando el sistema activo
+desde cualquier vista.
+
 ## Características
 
 - **Menú de inicio** para elegir el tipo de sistema antes de entrar al laboratorio.
@@ -51,6 +67,13 @@ una tobera–aleta (un estado) y un fuelle (dos estados) como accesorios opciona
 - **Animaciones físicas vectoriales** de circuitos, masas, motores y fluidos,
   incluidos la tobera–aleta y el fuelle neumático.
 - **Monitor temporal** y retrato de fase con inspección del cursor.
+- **Osciloscopio doble** de lazo abierto y lazo de control, con ejes temporales
+  alineados, ventana ajustable y lectura de referencia, salida y esfuerzo.
+- **Miniatura animada** del sistema activo dentro de la vista del osciloscopio.
+- **Diagrama de bloques** original con comparador, controlador, planta, lazo y
+  sensor de realimentación.
+- **Sensores genéricos** con nombres de ingeniería, iconos vectoriales propios y
+  modelos `H_s(s) = K/(τs+1)`; sin marcas, logos ni datasheets.
 - **Tema oscuro** y tipografías Inter/JetBrains Mono incluidas en el binario.
 - **AppImage** portable para Linux y **EXE** para Windows.
 - **Validación Julia** independiente de los modelos.
@@ -60,19 +83,19 @@ una tobera–aleta (un estado) y un fuelle (dos estados) como accesorios opciona
 ### AppImage (Linux)
 
 ```bash
-chmod +x SysDynamiCraft-0.3.0-x86_64.AppImage
-./SysDynamiCraft-0.3.0-x86_64.AppImage
+chmod +x SysDynamiCraft-0.4.0-x86_64.AppImage
+./SysDynamiCraft-0.4.0-x86_64.AppImage
 ```
 
 También se puede extraer sin FUSE:
 
 ```bash
-./SysDynamiCraft-0.3.0-x86_64.AppImage --appimage-extract-and-run
+./SysDynamiCraft-0.4.0-x86_64.AppImage --appimage-extract-and-run
 ```
 
 ### Windows
 
-Descarga `SysDynamiCraft-0.3.0-windows-x86_64.exe` desde la sección de
+Descarga `SysDynamiCraft-0.4.0-windows-x86_64.exe` desde la sección de
 releases y ejecútalo. Es un binario único; no requiere instalar Rust ni Visual
 Studio.
 
@@ -100,7 +123,10 @@ toolchain MSVC. Consulta [docs/COMPILACION.md](docs/COMPILACION.md).
 5. Usa **Monitor en vivo** para la respuesta temporal y **Análisis dinámico** para
    la función de transferencia, Bode, polos, espacio de estados, discretización y
    comportamiento del lazo cerrado.
-6. Exporta la traza desde la pestaña **Control** y vuelve al inicio con el botón
+6. Cambia a **Osciloscopio y control** para comparar en grande el lazo abierto y
+   el lazo de control, o a **Diagrama de bloques** para revisar la estructura y
+   el sensor de realimentación.
+7. Exporta la traza desde la pestaña **Control** y vuelve al inicio con el botón
    de la casa o la tecla `H`.
 
 ### Atajos
@@ -158,6 +184,41 @@ un filtro exponencial exacto.
 La pestaña **Control** muestra `C(s)`, el lazo abierto `L(s) = C(s)·P(s)`, el
 lazo cerrado `T(s) = L/(1+L)`, los márgenes de fase y ganancia, el Bode de
 `L(s)`, los polos de `T(s)` y su respuesta al escalón.
+
+## Osciloscopio y control
+
+La vista **Osciloscopio y control** coloca dos gráficas grandes en pantalla:
+
+- **Lazo abierto**: una réplica espejo de la planta y la excitación activas, con
+  el controlador desconectado.
+- **Lazo de control**: la simulación activa, con el modo de regulación elegido
+  (`Off`, PID o adelanto/atraso).
+
+Ambas réplicas avanzan con el mismo paso RK4 de 6 kHz y comparten la ventana
+temporal. El panel izquierdo es el mismo de **Sistemas dinámicos** (sin la
+paleta de arrastre), de modo que cualquier cambio se refleja en las dos vistas.
+La franja superior muestra una miniatura animada del sistema físico.
+
+Si el controlador está en **Lazo abierto**, la gráfica de control muestra la
+simulación sin realimentación, con un aviso y el botón **Activar PID** para
+cerrar el lazo y reiniciar la traza.
+
+## Diagrama de bloques y sensores
+
+La vista **Diagrama de bloques** dibuja con formas vectoriales propias:
+
+- el lazo abierto `Y(s) = P(s)·U(s)`;
+- el lazo cerrado con referencia, comparador, controlador `C(s)`, planta `P(s)`,
+  sensor `H_s(s)` y realimentación;
+- las fórmulas de `C(s)`, `L_s(s) = C(s)·P(s)·H_s(s)` y
+  `T_s(s) = C(s)·P(s)/(1 + C(s)·P(s)·H_s(s))`.
+
+La biblioteca incluye doce sensores genéricos: ideal, tensión, Hall, encoder
+incremental, tacogenerador, potenciómetro, LVDT, galga extensométrica,
+termopar/RTD, transductor de presión, caudalímetro y acelerómetro. Se elige el
+sensor del bloque de realimentación y se ajustan su ganancia y constante de
+tiempo. Los nombres son técnicos y genéricos; los iconos, textos y modelos son
+originales de este proyecto y no dependen de licencias de terceros.
 
 ## Exportación
 
@@ -231,12 +292,16 @@ src/
     mas.rs             cadena masa–resorte
     motor.rs           motor DC y volante flexible
     fluid.rs           sistemas neumático e hidráulico
+    sensors.rs         biblioteca de sensores genéricos
   ui/
     animation.rs       animaciones físicas
+    mini.rs            miniatura compacta del sistema activo
     controls.rs        panel de parámetros y componentes
     dragdrop.rs        tarjetas arrastrables
     analysis_panel.rs  panel de análisis
-    plotting.rs        gráficas vectoriales
+    plotting.rs        gráficas vectoriales y osciloscopio grande
+    scope_screen.rs    vista de osciloscopio y control
+    block_diagram.rs   diagramas de bloques y sensores
 julia/                 validación numérica de referencia
 docs/                  arquitectura, modelos, guía y compilación
 packaging/             AppImage, escritorio y Windows

@@ -23,13 +23,14 @@ pub fn draw_controls(
     motor: &mut MotorSystem,
     pneumatic: &mut FluidSystem,
     hydraulic: &mut FluidSystem,
+    show_palette: bool,
 ) {
     match lab {
-        Lab::Rlc => controls_rlc(ui, rlc),
-        Lab::Mas => controls_mas(ui, mas),
-        Lab::Motor => controls_motor(ui, motor),
-        Lab::Pneumatic => controls_fluid(ui, pneumatic),
-        Lab::Hydraulic => controls_fluid(ui, hydraulic),
+        Lab::Rlc => controls_rlc(ui, rlc, show_palette),
+        Lab::Mas => controls_mas(ui, mas, show_palette),
+        Lab::Motor => controls_motor(ui, motor, show_palette),
+        Lab::Pneumatic => controls_fluid(ui, pneumatic, show_palette),
+        Lab::Hydraulic => controls_fluid(ui, hydraulic, show_palette),
     }
 }
 
@@ -312,8 +313,10 @@ fn control_editor(ui: &mut Ui, control: &mut ControlConfig, accent: Color32) {
     });
 }
 
-fn controls_rlc(ui: &mut Ui, system: &mut RlcSystem) {
-    component_palette(ui, Lab::Rlc, system.stages.len(), 4);
+fn controls_rlc(ui: &mut Ui, system: &mut RlcSystem, show_palette: bool) {
+    if show_palette {
+        component_palette(ui, Lab::Rlc, system.stages.len(), 4);
+    }
     ui.add_space(4.0);
     section_card(
         ui,
@@ -513,8 +516,10 @@ fn controls_rlc(ui: &mut Ui, system: &mut RlcSystem) {
     ui.label(RichText::new(system.description()).size(9.0).color(FAINT));
 }
 
-fn controls_mas(ui: &mut Ui, system: &mut MasSystem) {
-    component_palette(ui, Lab::Mas, system.count(), 5);
+fn controls_mas(ui: &mut Ui, system: &mut MasSystem, show_palette: bool) {
+    if show_palette {
+        component_palette(ui, Lab::Mas, system.count(), 5);
+    }
     ui.add_space(4.0);
     section_card(
         ui,
@@ -724,8 +729,10 @@ fn controls_mas(ui: &mut Ui, system: &mut MasSystem) {
     ui.label(RichText::new(system.description()).size(9.0).color(FAINT));
 }
 
-fn controls_motor(ui: &mut Ui, system: &mut MotorSystem) {
-    component_palette(ui, Lab::Motor, if system.load.is_some() { 1 } else { 0 }, 1);
+fn controls_motor(ui: &mut Ui, system: &mut MotorSystem, show_palette: bool) {
+    if show_palette {
+        component_palette(ui, Lab::Motor, if system.load.is_some() { 1 } else { 0 }, 1);
+    }
     ui.add_space(4.0);
     section_card(
         ui,
@@ -916,7 +923,7 @@ fn controls_motor(ui: &mut Ui, system: &mut MotorSystem) {
     ui.label(RichText::new(system.description()).size(9.0).color(FAINT));
 }
 
-fn controls_fluid(ui: &mut Ui, system: &mut FluidSystem) {
+fn controls_fluid(ui: &mut Ui, system: &mut FluidSystem, show_palette: bool) {
     let lab = match system.kind {
         FluidKind::Pneumatic => Lab::Pneumatic,
         FluidKind::Hydraulic => Lab::Hydraulic,
@@ -926,15 +933,17 @@ fn controls_fluid(ui: &mut Ui, system: &mut FluidSystem) {
     } else {
         CORAL
     };
-    if system.kind == FluidKind::Pneumatic {
-        pneumatic_palette(
-            ui,
-            system.stages.len(),
-            system.nozzle.is_some(),
-            system.bellows.is_some(),
-        );
-    } else {
-        component_palette(ui, lab, system.stages.len(), 4);
+    if show_palette {
+        if system.kind == FluidKind::Pneumatic {
+            pneumatic_palette(
+                ui,
+                system.stages.len(),
+                system.nozzle.is_some(),
+                system.bellows.is_some(),
+            );
+        } else {
+            component_palette(ui, lab, system.stages.len(), 4);
+        }
     }
     ui.add_space(4.0);
 

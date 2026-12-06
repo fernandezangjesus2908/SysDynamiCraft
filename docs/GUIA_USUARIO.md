@@ -20,6 +20,10 @@ laboratorios:
 Haz clic en una tarjeta o pulsa `1`–`5`. El botón de la casa de la barra
 superior (o la tecla `H`) vuelve al menú.
 
+La barra superior organiza la aplicación en tres vistas globales:
+**Sistemas dinámicos**, **Osciloscopio y control** y **Diagrama de bloques**.
+Las pestañas de los cinco laboratorios aparecen dentro de la primera vista.
+
 También puedes abrir directamente un laboratorio:
 
 ```bash
@@ -113,7 +117,9 @@ solo la memoria interna del controlador para evitar saltos derivativos.
 
 ## 5. Monitor en vivo
 
-La tarjeta inferior muestra:
+La tarjeta inferior de **Sistemas dinámicos** muestra el monitor pequeño, mientras
+que la vista **Osciloscopio y control** ofrece las gráficas grandes. El monitor
+incluye:
 
 - Referencia (o entrada en lazo abierto) y salida en el tiempo.
 - La señal auxiliar (corriente, velocidad o caudal).
@@ -140,7 +146,69 @@ El panel derecho contiene siete pestañas:
 El selector de tiempo de muestreo `T_s` recalcula la discretización. Los
 resultados se actualizan al cambiar cualquier parámetro.
 
-## 7. Exportación
+## 7. Osciloscopio y control
+
+Esta vista muestra dos osciloscopios grandes que avanzan a la vez:
+
+- **Lazo abierto**: réplica espejo de la planta y la excitación activas, con el
+  controlador desconectado.
+- **Lazo de control**: la simulación activa con el modo de regulación elegido.
+
+El panel izquierdo es el mismo de **Sistemas dinámicos** (sin la paleta de
+arrastre). Los sliders, la estructura, los presets y la regulación son un espejo:
+un cambio en cualquiera de las dos vistas se aplica a ambas. La franja superior
+es una miniatura animada del sistema físico.
+
+Controles de la vista:
+
+- **Ventana**: 4, 8 o 16 segundos.
+- **Salida**, **Entrada/referencia** y **Esfuerzo**: visibilidad de cada señal.
+- **Diseño**: lado a lado o apilado.
+- Cursor sobre la gráfica para leer tiempo, salida, referencia y esfuerzo.
+
+Si el modo es **Lazo abierto**, la gráfica de control sigue mostrando la
+simulación sin realimentación y aparece un aviso con el botón **Activar PID**.
+Al pulsarlo se activa el PID, se reinicia la traza y la comparación empieza
+limpia.
+
+## 8. Diagrama de bloques y sensores
+
+La vista **Diagrama de bloques** es independiente del osciloscopio. Incluye:
+
+- Diagrama de lazo abierto con excitación, planta `P(s)` y salida.
+- Diagrama de lazo cerrado con referencia, comparador, controlador `C(s)`,
+  planta `P(s)`, sensor `H_s(s)` y realimentación.
+- Fórmulas de `C(s)`, `L_s(s)` y `T_s(s)`.
+- Indicadores de estabilidad y márgenes del lazo cerrado cuando el controlador
+  está activo.
+
+La biblioteca de **sensores genéricos** permite elegir el bloque de
+realimentación. Cada sensor tiene una ganancia `K_s`, una constante de tiempo
+`τ_s`, un ancho de banda orientativo y una nota didáctica. Los modelos son
+`H_s(s) = 1` para el sensor ideal y `H_s(s) = K_s/(τ_s·s + 1)` para los demás.
+
+| Sensor | Magnitud | Salida típica |
+|---|---|---|
+| Sensor ideal | realimentación unitaria | — |
+| Sensor de tensión | tensión | V |
+| Sensor Hall | corriente | V |
+| Encoder incremental | posición angular | pulsos |
+| Tacogenerador | velocidad angular | V |
+| Potenciómetro | posición | V |
+| LVDT | desplazamiento | V |
+| Galga extensométrica | deformación / fuerza | mV/V |
+| Termopar / RTD | temperatura | mV |
+| Transductor de presión | presión | V |
+| Caudalímetro | caudal | V |
+| Acelerómetro | aceleración | V/g |
+
+La biblioteca usa nombres técnicos genéricos, iconos vectoriales originales y
+descripciones propias. No incluye marcas, logos, fotografías ni datasheets de
+terceros. El análisis de la pestaña **Control** sigue usando realimentación
+unitaria (`H_s = 1`); el sensor elegido se refleja en el diagrama y en su
+fórmula.
+
+## 9. Exportación
 
 En la pestaña **Control**, los botones **Exportar CSV** y **Exportar Julia**
 escriben en la carpeta `./exports/` del directorio de trabajo:
@@ -155,23 +223,23 @@ El script Julia contiene las matrices del modelo, la excitación, el controlador
 y una simulación RK4 que genera su propio CSV. La aplicación muestra la ruta
 final en un aviso; si la carpeta no se puede crear, muestra el error.
 
-## 8. Atajos
+## 10. Atajos
 
 | Tecla | Acción |
 |---|---|
 | `Espacio` | Pausar / reanudar |
 | `R` | Reiniciar la simulación activa |
-| `1` … `5` | Abrir un laboratorio |
+| `1` … `5` | Cambiar de laboratorio desde cualquier vista |
 | `H` | Volver al inicio |
 
-## 9. Problemas frecuentes
+## 11. Problemas frecuentes
 
 **La ventana no abre en Linux.** Comprueba que hay un servidor gráfico
 (`DISPLAY` o `WAYLAND_DISPLAY`) y soporte OpenGL. En equipos sin GPU puede
 funcionar el renderizador por software de Mesa.
 
 **La AppImage no arranca por FUSE.** Usa
-`./SysDynamiCraft-0.3.0-x86_64.AppImage --appimage-extract-and-run`.
+`./SysDynamiCraft-0.4.0-x86_64.AppImage --appimage-extract-and-run`.
 
 **Los valores de fluido no cambian.** Comprueba que el componente arrastrado
 pertenece al laboratorio activo; el aviso inferior indica el motivo.

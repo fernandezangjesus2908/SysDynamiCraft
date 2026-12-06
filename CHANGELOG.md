@@ -4,6 +4,53 @@ Todas las versiones relevantes de SysDynamiCraft se documentan aquí. El
 formato sigue, de forma pragmática, [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
+## [0.4.0] — 2026-12-06
+
+### Añadido
+
+- **Tres vistas globales** en la barra superior: **Sistemas dinámicos**,
+  **Osciloscopio y control** y **Diagrama de bloques**. Las pestañas de los
+  cinco laboratorios se mantienen dentro de la primera vista.
+- **Osciloscopio doble** con lazo abierto y lazo de control ejecutándose a la
+  vez, con ejes temporales alineados, ventana de 4/8/16 s, lectura de cursor y
+  esfuerzo de control en un eje independiente.
+- **Réplica espejo de lazo abierto**: clona la planta y la excitación activas,
+  desconecta el controlador y se reinicia automáticamente cuando cambia el
+  modelo o se pulsa reiniciar.
+- **Miniatura animada** del sistema activo en la vista del osciloscopio.
+- **Controles espejo**: los sliders, la estructura, los presets y la regulación
+  del osciloscopio editan la misma configuración que **Sistemas dinámicos**.
+- Aviso y botón **Activar PID** cuando el lazo de control está en modo
+  **Lazo abierto**; el osciloscopio sigue mostrando fielmente la simulación sin
+  realimentación.
+- **Diagrama de bloques original** con lazo abierto, lazo cerrado, comparador,
+  controlador `C(s)`, planta `P(s)`, lazo `L(s)`, sensibilidad complementaria
+  `T(s)` y bloque de sensor `H_s(s)`, dibujado con formas vectoriales de egui.
+- **Biblioteca de 12 sensores genéricos** (ideal, tensión, Hall, encoder,
+  tacogenerador, potenciómetro, LVDT, galga extensométrica, termopar/RTD,
+  presión, caudal y acelerómetro), con ganancia, constante de tiempo, ancho de
+  banda y notas didácticas propias.
+- Iconos vectoriales originales para los sensores, sin logos, fotografías,
+  datasheets ni recursos de terceros.
+- Pruebas unitarias de la biblioteca de sensores y documentación de las nuevas
+  vistas.
+
+### Cambiado
+
+- La barra superior separa la navegación global de las pestañas de
+  laboratorio; los atajos `1`–`5` siguen cambiando de sistema desde cualquier
+  vista.
+- La interfaz se adapta a ventanas de 1040×600: la cabecera del monitor y la
+  telemetría de las animaciones pasan a dos filas y el osciloscopio grande
+  mantiene el diseño lado a lado por encima de 780 px de ancho útil.
+- Los ejes del osciloscopio grande usan etiquetas compactas para no saturar
+  las gráficas cuando el rango es pequeño.
+- El monitor pequeño de **Sistemas dinámicos** se conserva, mientras que la
+  vista **Osciloscopio y control** usa gráficas grandes con la misma
+  configuración compartida.
+- El análisis del lazo cerrado se reutiliza en la vista de diagrama de bloques
+  para mostrar estabilidad y márgenes.
+
 ## [0.3.0] — 2026-12-05
 
 ### Añadido

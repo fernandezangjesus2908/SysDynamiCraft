@@ -2,6 +2,7 @@ pub mod fluid;
 pub mod mas;
 pub mod motor;
 pub mod rlc;
+pub mod sensors;
 
 use std::collections::hash_map::DefaultHasher;
 use std::f64::consts::PI;

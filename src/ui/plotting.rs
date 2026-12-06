@@ -152,8 +152,14 @@ pub fn draw_scope(ui: &mut Ui, rect: Rect, trace: &Trace, style: &ScopeStyle, re
 
     // Ventana visible: los últimos `window` segundos de la traza.
     let t_end = trace.t.last().copied().unwrap_or(0.0);
-    let x0 = (t_end - style.window).max(0.0);
-    let x1 = (x0 + style.window).max(style.window * 0.5);
+    let t_start = trace.t.first().copied().unwrap_or(t_end);
+    let mut x0 = (t_end - style.window).max(0.0);
+    // Si la traza empieza más tarde que la ventana (por ejemplo, una réplica
+    // creada a mitad de simulación), desplaza el eje para mostrar los datos.
+    if t_start > x0 + style.window * 0.35 {
+        x0 = (t_start - style.window * 0.04).max(0.0);
+    }
+    let x1 = x0 + style.window.max(0.1);
     let mut y_min = f64::INFINITY;
     let mut y_max = f64::NEG_INFINITY;
     let mut has_data = false;
@@ -327,6 +333,373 @@ pub fn draw_scope(ui: &mut Ui, rect: Rect, trace: &Trace, style: &ScopeStyle, re
                 );
                 painter.rect_filled(bg, CornerRadius::same(4), Color32::from_black_alpha(180));
                 painter.galley(bg.min + Vec2::new(5.0, 3.0), galley, TEXT);
+            }
+        }
+    }
+}
+
+/// Etiqueta compacta para los ejes del osciloscopio grande: 3–4 cifras
+/// significativas en lugar de las cinco de `fmt_num`, que saturan las gráficas
+/// cuando el rango es pequeño (0.40000 → 0.400).
+fn compact_tick(v: f64) -> String {
+    if v.abs() < 1e-12 {
+        return "0".to_string();
+    }
+    let a = v.abs();
+    let decimals = if a >= 100.0 {
+        0
+    } else if a >= 10.0 {
+        1
+    } else if a >= 1.0 {
+        2
+    } else if a >= 0.1 {
+        3
+    } else {
+        4
+    };
+    let mut text = format!("{v:.decimals$}");
+    if text.contains('.') {
+        while text.ends_with('0') {
+            text.pop();
+        }
+        if text.ends_with('.') {
+            text.pop();
+        }
+    }
+    text
+}
+
+/// Estilo de un osciloscopio grande: señales visibles, escala temporal y
+/// etiquetas. La referencia y la salida comparten el eje izquierdo; el esfuerzo
+/// de control usa un eje derecho independiente para no aplastar las curvas.
+pub struct LargeScopeStyle<'a> {
+    pub lab: Lab,
+    pub window: f64,
+    /// Instante final común para alinear los dos osciloscopios.
+    pub time_end: f64,
+    /// Ganancia DC que traduce una excitación de lazo abierto a unidades de
+    /// salida. En lazo cerrado la referencia ya viene en esas unidades.
+    pub dc_gain: f64,
+    pub show_reference: bool,
+    pub show_output: bool,
+    pub show_effort: bool,
+    pub reference_name: &'a str,
+}
+
+/// Osciloscopio grande con dos ejes. Se usa en la vista global
+/// **Osciloscopio y control** para comparar el lazo abierto y el lazo de
+/// control sin reducir las gráficas al tamaño del monitor del laboratorio.
+pub fn draw_large_scope(
+    ui: &mut Ui,
+    rect: Rect,
+    trace: &Trace,
+    style: &LargeScopeStyle<'_>,
+    response: &Response,
+) {
+    let painter = ui.painter_at(rect);
+    plot_bg(&painter, rect);
+    let right_margin = if style.show_effort { 54.0 } else { 14.0 };
+    let plot = Rect::from_min_max(
+        rect.min + Vec2::new(58.0, 18.0),
+        rect.max - Vec2::new(right_margin, 30.0),
+    );
+    if plot.width() < 30.0 || plot.height() < 30.0 {
+        return;
+    }
+
+    let t_end = style.time_end;
+    let x0 = (t_end - style.window).max(0.0);
+    let x1 = x0 + style.window.max(0.1);
+
+    let mut y_min = f64::INFINITY;
+    let mut y_max = f64::NEG_INFINITY;
+    let mut has_data = false;
+    let mut effort_min = f64::INFINITY;
+    let mut effort_max = f64::NEG_INFINITY;
+    let mut has_effort = false;
+    for i in 0..trace.len() {
+        let t = trace.t[i];
+        if t < x0 - 1e-9 || t > x1 + 1e-9 {
+            continue;
+        }
+        if style.show_output && trace.output[i].is_finite() {
+            y_min = y_min.min(trace.output[i]);
+            y_max = y_max.max(trace.output[i]);
+            has_data = true;
+        }
+        if style.show_reference {
+            let reference = trace.input[i] * style.dc_gain;
+            if reference.is_finite() {
+                y_min = y_min.min(reference);
+                y_max = y_max.max(reference);
+                has_data = true;
+            }
+        }
+        if style.show_effort && trace.effort[i].is_finite() {
+            effort_min = effort_min.min(trace.effort[i]);
+            effort_max = effort_max.max(trace.effort[i]);
+            has_effort = true;
+        }
+    }
+    if !has_data {
+        y_min = -1.0;
+        y_max = 1.0;
+    }
+    let magnitude = y_min.abs().max(y_max.abs()).max(0.02);
+    let min_span = magnitude * 0.08;
+    if y_max - y_min < min_span {
+        let center = 0.5 * (y_max + y_min);
+        y_min = center - 0.5 * min_span;
+        y_max = center + 0.5 * min_span;
+    }
+    let span = (y_max - y_min).max(1e-12);
+    let mut y0 = y_min - span * 0.10;
+    let mut y1 = y_max + span * 0.10;
+    if y0.signum() != y1.signum() {
+        let m = y0.abs().max(y1.abs());
+        y0 = -m;
+        y1 = m;
+    }
+
+    if !has_effort {
+        effort_min = -1.0;
+        effort_max = 1.0;
+    }
+    let effort_magnitude = effort_min.abs().max(effort_max.abs()).max(0.02);
+    let effort_span = (effort_max - effort_min).max(effort_magnitude * 0.08);
+    let effort_center = 0.5 * (effort_max + effort_min);
+    let mut e0 = effort_center - effort_span * 0.6;
+    let mut e1 = effort_center + effort_span * 0.6;
+    if e0.signum() != e1.signum() {
+        let m = e0.abs().max(e1.abs());
+        e0 = -m;
+        e1 = m;
+    }
+
+    // Rejilla horizontal del eje principal.
+    for tick in nice_ticks(y0, y1, 5) {
+        if tick < y0 || tick > y1 {
+            continue;
+        }
+        let y = map_y(tick, y0, y1, plot);
+        painter.line_segment(
+            [egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)],
+            Stroke::new(1.0_f32, if tick.abs() < 1e-10 { AXIS } else { GRID }),
+        );
+        painter.text(
+            egui::pos2(plot.left() - 7.0, y),
+            Align2::RIGHT_CENTER,
+            compact_tick(tick),
+            FontId::new(9.2, egui::FontFamily::Monospace),
+            MUTED,
+        );
+    }
+    // Rejilla del esfuerzo de control y etiquetas del eje derecho.
+    if style.show_effort {
+        for tick in nice_ticks(e0, e1, 4) {
+            if tick < e0 || tick > e1 {
+                continue;
+            }
+            let y = map_y(tick, e0, e1, plot);
+            painter.text(
+                egui::pos2(plot.right() + 7.0, y),
+                Align2::LEFT_CENTER,
+                compact_tick(tick),
+                FontId::new(8.8, egui::FontFamily::Monospace),
+                CORAL.gamma_multiply(0.85),
+            );
+        }
+    }
+    // Rejilla temporal.
+    for k in 0..=4 {
+        let f = k as f64 / 4.0;
+        let t = x0 + (x1 - x0) * f;
+        let x = map_x(t, x0, x1, plot);
+        painter.line_segment(
+            [egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())],
+            Stroke::new(1.0_f32, GRID),
+        );
+        painter.text(
+            egui::pos2(x, plot.bottom() + 6.0),
+            Align2::CENTER_TOP,
+            format!("{t:.2}s"),
+            FontId::new(9.0, egui::FontFamily::Monospace),
+            MUTED,
+        );
+    }
+
+    let mut out_pts = Vec::new();
+    let mut ref_pts = Vec::new();
+    let mut effort_pts = Vec::new();
+    for i in 0..trace.len() {
+        let t = trace.t[i];
+        if t < x0 - 1e-9 || t > x1 + 1e-9 {
+            continue;
+        }
+        let x = map_x(t, x0, x1, plot);
+        if style.show_output {
+            out_pts.push(egui::pos2(x, map_y(trace.output[i], y0, y1, plot)));
+        }
+        if style.show_reference {
+            ref_pts.push(egui::pos2(
+                x,
+                map_y(trace.input[i] * style.dc_gain, y0, y1, plot),
+            ));
+        }
+        if style.show_effort {
+            effort_pts.push(egui::pos2(x, map_y(trace.effort[i], e0, e1, plot)));
+        }
+    }
+    if ref_pts.len() > 1 {
+        dashed_line(
+            &painter,
+            &ref_pts,
+            Stroke::new(1.25_f32, AMBER.gamma_multiply(0.85)),
+        );
+    }
+    if effort_pts.len() > 1 {
+        painter.add(Shape::line(
+            effort_pts.clone(),
+            Stroke::new(3.8_f32, CORAL.gamma_multiply(0.09)),
+        ));
+        painter.add(Shape::line(effort_pts, Stroke::new(1.25_f32, CORAL)));
+    }
+    if out_pts.len() > 1 {
+        painter.add(Shape::line(
+            out_pts.clone(),
+            Stroke::new(5.0_f32, ACCENT.gamma_multiply(0.09)),
+        ));
+        painter.add(Shape::line(out_pts.clone(), Stroke::new(1.9_f32, ACCENT)));
+        if let Some(last) = out_pts.last() {
+            painter.circle_filled(*last, 4.6, ACCENT.gamma_multiply(0.18));
+            painter.circle_filled(*last, 2.4, ACCENT);
+        }
+    }
+
+    // Etiquetas de los ejes y leyenda.
+    painter.text(
+        egui::pos2(plot.left(), plot.top() - 10.0),
+        Align2::LEFT_BOTTOM,
+        format!("{} [{}]", style.lab.output_name(), style.lab.output_unit()),
+        FontId::new(9.2, egui::FontFamily::Monospace),
+        ACCENT.gamma_multiply(0.9),
+    );
+    if style.show_reference {
+        painter.text(
+            egui::pos2(plot.left() + 118.0, plot.top() - 10.0),
+            Align2::LEFT_BOTTOM,
+            style.reference_name,
+            FontId::new(9.2, egui::FontFamily::Monospace),
+            AMBER,
+        );
+    }
+    if style.show_effort {
+        painter.text(
+            egui::pos2(plot.right() + 7.0, plot.top() - 10.0),
+            Align2::LEFT_BOTTOM,
+            format!("u [{}]", style.lab.input_unit()),
+            FontId::new(8.9, egui::FontFamily::Monospace),
+            CORAL,
+        );
+    }
+
+    // Cursor de inspección con lectura de las tres señales.
+    if let Some(pos) = response.hover_pos() {
+        if plot.contains(pos) {
+            let frac = ((pos.x - plot.left()) / plot.width()).clamp(0.0, 1.0) as f64;
+            let t_cursor = x0 + frac * (x1 - x0);
+            if let Some(idx) = nearest_index(&trace.t, t_cursor) {
+                let x = map_x(trace.t[idx], x0, x1, plot);
+                painter.line_segment(
+                    [egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())],
+                    Stroke::new(1.0_f32, TEXT_SOFT.gamma_multiply(0.4)),
+                );
+                if style.show_output {
+                    let y = map_y(trace.output[idx], y0, y1, plot);
+                    painter.circle_stroke(egui::pos2(x, y), 4.2, Stroke::new(1.1_f32, ACCENT));
+                }
+                if style.show_reference {
+                    let y = map_y(trace.input[idx] * style.dc_gain, y0, y1, plot);
+                    painter.circle_stroke(egui::pos2(x, y), 4.2, Stroke::new(1.1_f32, AMBER));
+                }
+                if style.show_effort {
+                    let y = map_y(trace.effort[idx], e0, e1, plot);
+                    painter.circle_stroke(egui::pos2(x, y), 4.2, Stroke::new(1.1_f32, CORAL));
+                }
+
+                let lines = [
+                    (
+                        format!("t = {:.3} s", trace.t[idx]),
+                        TEXT_SOFT,
+                    ),
+                    (
+                        format!(
+                            "{} = {:.4} {}",
+                            style.lab.output_name(),
+                            trace.output[idx],
+                            style.lab.output_unit()
+                        ),
+                        ACCENT,
+                    ),
+                    (
+                        format!(
+                            "{} = {:.4} {}",
+                            style.reference_name,
+                            trace.input[idx] * style.dc_gain,
+                            style.lab.output_unit()
+                        ),
+                        AMBER,
+                    ),
+                    (
+                        format!(
+                            "u = {:.4} {}",
+                            trace.effort[idx],
+                            style.lab.input_unit()
+                        ),
+                        CORAL,
+                    ),
+                ];
+                let galleys: Vec<_> = lines
+                    .iter()
+                    .filter(|(_, color)| {
+                        *color != AMBER || style.show_reference
+                    })
+                    .filter(|(_, color)| *color != CORAL || style.show_effort)
+                    .map(|(text, color)| {
+                        (
+                            painter.layout_no_wrap(
+                                text.clone(),
+                                FontId::new(9.0, egui::FontFamily::Monospace),
+                                *color,
+                            ),
+                            *color,
+                        )
+                    })
+                    .collect();
+                let width = galleys
+                    .iter()
+                    .map(|(g, _)| g.size().x)
+                    .fold(0.0_f32, f32::max);
+                let height = 4.0 + galleys.len() as f32 * 13.5;
+                let bg = Rect::from_min_size(
+                    egui::pos2(
+                        (plot.right() - width - 18.0).max(plot.left() + 5.0),
+                        plot.top() + 5.0,
+                    ),
+                    Vec2::new(width + 12.0, height + 5.0),
+                );
+                painter.rect_filled(bg, CornerRadius::same(5), Color32::from_black_alpha(195));
+                painter.rect_stroke(
+                    bg,
+                    CornerRadius::same(5),
+                    Stroke::new(1.0_f32, AXIS_SOFT),
+                    egui::StrokeKind::Inside,
+                );
+                let mut y = bg.top() + 4.0;
+                for (galley, color) in galleys {
+                    painter.galley(egui::pos2(bg.left() + 6.0, y), galley, color);
+                    y += 13.5;
+                }
             }
         }
     }

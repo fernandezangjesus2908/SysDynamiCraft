@@ -106,8 +106,8 @@ fn run_gui(lab: Option<systems::Lab>) -> eframe::Result {
                 width: 128,
                 height: 128,
             })
-            .with_inner_size([1280.0, 760.0])
-            .with_min_inner_size([1240.0, 700.0]),
+            .with_inner_size([1160.0, 700.0])
+            .with_min_inner_size([1040.0, 600.0]),
         multisampling: 2,
         vsync: true,
         ..Default::default()
