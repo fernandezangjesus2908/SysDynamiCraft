@@ -8,6 +8,8 @@ use eframe::egui::{
     Margin, Response, RichText, Shadow, Stroke, StrokeKind, TextStyle, Ui, Vec2,
 };
 
+use crate::i18n::t;
+
 // Paleta --------------------------------------------------------------------
 pub const BG: Color32 = Color32::from_rgb(8, 12, 17);
 pub const BG_DEEP: Color32 = Color32::from_rgb(6, 9, 13);
@@ -70,15 +72,28 @@ pub fn install_fonts(ctx: &egui::Context) {
             "../assets/fonts/JetBrainsMono-Regular.ttf"
         ))),
     );
+    // Cobertura CJK para la interfaz en japonés (M PLUS 1p, licencia OFL).
+    fonts.font_data.insert(
+        "sysd_cjk".to_owned(),
+        Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/MPLUS1p-Regular.ttf"
+        ))),
+    );
     if let Some(family) = fonts.families.get_mut(&FontFamily::Proportional) {
         family.insert(0, "sysd_inter".to_owned());
+        family.push("sysd_cjk".to_owned());
     }
     if let Some(family) = fonts.families.get_mut(&FontFamily::Monospace) {
         family.insert(0, "sysd_mono".to_owned());
+        family.push("sysd_cjk".to_owned());
     }
     fonts.families.insert(
         semibold_family(),
-        vec!["sysd_inter_semibold".to_owned(), "sysd_inter".to_owned()],
+        vec![
+            "sysd_inter_semibold".to_owned(),
+            "sysd_inter".to_owned(),
+            "sysd_cjk".to_owned(),
+        ],
     );
     ctx.set_fonts(fonts);
 }
@@ -244,7 +259,7 @@ pub fn paint_inner(
 
 pub fn section_label(ui: &mut Ui, text: &str) {
     ui.label(
-        RichText::new(text.to_uppercase())
+        RichText::new(t(text).to_uppercase())
             .font(semi(9.2))
             .color(MUTED)
             .extra_letter_spacing(0.8),
@@ -252,11 +267,12 @@ pub fn section_label(ui: &mut Ui, text: &str) {
 }
 
 pub fn card_title(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).font(semi(13.8)).color(TEXT));
+    ui.label(RichText::new(t(text)).font(semi(13.8)).color(TEXT));
 }
 
 pub fn muted(ui: &mut Ui, text: impl Into<String>) {
-    ui.label(RichText::new(text.into()).size(11.0).color(MUTED));
+    let text = text.into();
+    ui.label(RichText::new(t(&text)).size(11.0).color(MUTED));
 }
 
 pub fn badge(ui: &mut Ui, text: &str, fg: Color32, bg: Color32) -> Response {
@@ -369,7 +385,7 @@ pub fn param_slider(
     logarithmic: bool,
 ) -> bool {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(label).size(11.0).color(TEXT_SOFT));
+        ui.label(RichText::new(t(label)).size(11.0).color(TEXT_SOFT));
         if !symbol.is_empty() {
             ui.label(RichText::new(symbol).font(mono(10.0)).color(MUTED));
         }

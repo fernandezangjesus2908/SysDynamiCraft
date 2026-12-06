@@ -10,9 +10,10 @@ use eframe::egui::{
 
 use crate::analysis::Analysis;
 use crate::control::{ClosedLoopAnalysis, ControlConfig};
-use crate::math::{fmt_num, fmt_poly};
+use crate::i18n::t;
+use crate::math::{fmt_num, fmt_poly, Poly, TransferFunction};
 use crate::systems::sensors::{SensorConfig, SensorKind};
-use crate::systems::Lab;
+use crate::systems::{Lab, Trace, Waveform, DEFAULT_TS};
 use crate::theme::*;
 
 pub fn draw_tab(
@@ -22,6 +23,8 @@ pub fn draw_tab(
     control: &ControlConfig,
     closed: Option<&ClosedLoopAnalysis>,
     sensor: &mut SensorConfig,
+    waveform: Waveform,
+    trace: &Trace,
 ) {
     egui::ScrollArea::vertical()
         .id_salt("block-diagram-scroll")
@@ -30,9 +33,9 @@ pub fn draw_tab(
             ui.set_width(ui.available_width());
             header(ui, lab, analysis, control, sensor);
             ui.add_space(8.0);
-            open_loop_card(ui, lab, analysis);
+            open_loop_card(ui, lab, analysis, waveform);
             ui.add_space(8.0);
-            closed_loop_card(ui, lab, control, closed, sensor);
+            closed_loop_card(ui, lab, control, closed, sensor, waveform, trace);
             ui.add_space(8.0);
             sensor_library(ui, lab, sensor);
             ui.add_space(10.0);
@@ -49,14 +52,14 @@ fn header(
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.label(
-                RichText::new("Diagrama de bloques")
+                RichText::new(t("Diagrama de bloques"))
                     .font(semi(17.0))
                     .color(TEXT),
             );
             ui.label(
-                RichText::new(
+                RichText::new(t(
                     "Lazo abierto, lazo cerrado y biblioteca de sensores genéricos. Diseño vectorial original.",
-                )
+                ))
                 .size(9.8)
                 .color(MUTED),
             );
@@ -80,15 +83,15 @@ fn header(
     });
 }
 
-fn open_loop_card(ui: &mut Ui, lab: Lab, analysis: &Analysis) {
+fn open_loop_card(ui: &mut Ui, lab: Lab, analysis: &Analysis, waveform: Waveform) {
     card(
         ui,
         "Lazo abierto",
         "La excitación entra directamente en la planta. No hay realimentación.",
         |ui| {
             let width = ui.available_width();
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 192.0), Sense::hover());
-            draw_open_loop(ui, rect, lab, analysis);
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 196.0), Sense::hover());
+            draw_open_loop(ui, rect, lab, analysis, waveform);
             ui.add_space(4.0);
             formula_box(
                 ui,
@@ -101,19 +104,19 @@ fn open_loop_card(ui: &mut Ui, lab: Lab, analysis: &Analysis) {
             );
             ui.add_space(3.0);
             ui.horizontal_wrapped(|ui| {
-                info_chip(ui, "Entrada", lab.input_name(), CYAN);
-                info_chip(ui, "Salida", lab.output_name(), ACCENT);
+                info_chip(ui, t("Entrada"), lab.input_name(), CYAN);
+                info_chip(ui, t("Salida"), lab.output_name(), ACCENT);
                 if let Some(dc) = analysis.metrics.dc_gain {
-                    info_chip(ui, "Ganancia DC", &fmt_num(dc), AMBER);
+                    info_chip(ui, t("Ganancia DC"), &fmt_num(dc), AMBER);
                 }
                 info_chip(
                     ui,
-                    "Estabilidad",
-                    if analysis.metrics.stable {
+                    t("Estabilidad"),
+                    t(if analysis.metrics.stable {
                         "estable"
                     } else {
                         "inestable"
-                    },
+                    }),
                     if analysis.metrics.stable {
                         GREEN
                     } else {
@@ -125,12 +128,15 @@ fn open_loop_card(ui: &mut Ui, lab: Lab, analysis: &Analysis) {
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn closed_loop_card(
     ui: &mut Ui,
     lab: Lab,
     control: &ControlConfig,
     closed: Option<&ClosedLoopAnalysis>,
     sensor: &SensorConfig,
+    waveform: Waveform,
+    trace: &Trace,
 ) {
     card(
         ui,
@@ -138,8 +144,10 @@ fn closed_loop_card(
         "Referencia, comparador, controlador, planta y sensor en la realimentación.",
         |ui| {
             let width = ui.available_width();
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 286.0), Sense::hover());
-            draw_closed_loop(ui, rect, lab, control, sensor);
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 356.0), Sense::hover());
+            let (custom_plant, custom_closed) =
+                draw_closed_loop(ui, rect, lab, control, sensor, waveform, trace);
+            let effective_closed = custom_closed.as_ref().or(closed);
             ui.add_space(4.0);
             let controller = if control.is_closed_loop() {
                 control
@@ -156,6 +164,18 @@ fn closed_loop_card(
                 "C(s) = 1  ·  sin controlador activo".to_string()
             };
             formula_box(ui, &controller, ACCENT);
+            if let Some(plant) = &custom_plant {
+                ui.add_space(3.0);
+                formula_box(
+                    ui,
+                    &format!(
+                        "P(s) editada = [ {} ] / [ {} ]",
+                        fmt_poly(&plant.num, "s"),
+                        fmt_poly(&plant.den, "s")
+                    ),
+                    AMBER,
+                );
+            }
             ui.add_space(3.0);
             formula_box(
                 ui,
@@ -175,14 +195,14 @@ fn closed_loop_card(
             );
             ui.add_space(3.0);
             ui.horizontal_wrapped(|ui| {
-                if let Some(closed) = closed {
+                if let Some(closed) = effective_closed {
                     badge(
                         ui,
-                        if closed.stable() {
+                        t(if closed.stable() {
                             "● LAZO ESTABLE"
                         } else {
                             "● LAZO INESTABLE"
-                        },
+                        }),
                         if closed.stable() { GREEN } else { CORAL },
                         if closed.stable() {
                             GREEN.gamma_multiply(0.08)
@@ -191,13 +211,18 @@ fn closed_loop_card(
                         },
                     );
                     if let Some(pm) = closed.phase_margin_deg {
-                        info_chip(ui, "Margen fase (H=1)", &format!("{pm:.1}°"), CYAN);
+                        info_chip(ui, t("Margen fase (H=1)"), &format!("{pm:.1}°"), CYAN);
                     }
                     if let Some(gm) = closed.gain_margin_db {
-                        info_chip(ui, "Margen ganancia (H=1)", &format!("{gm:.1} dB"), VIOLET);
+                        info_chip(
+                            ui,
+                            t("Margen ganancia (H=1)"),
+                            &format!("{gm:.1} dB"),
+                            VIOLET,
+                        );
                     }
                 } else {
-                    info_chip(ui, "Controlador", control.mode.label(), MUTED);
+                    info_chip(ui, t("Controlador"), control.mode.label(), MUTED);
                 }
             });
         },
@@ -364,7 +389,8 @@ fn sensor_card(
     response.on_hover_text(kind.note())
 }
 
-fn draw_open_loop(ui: &mut Ui, rect: Rect, lab: Lab, analysis: &Analysis) {
+fn draw_open_loop(ui: &mut Ui, rect: Rect, lab: Lab, analysis: &Analysis, waveform: Waveform) {
+    let time = ui.input(|i| i.time) as f32;
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, CornerRadius::same(9), BG_DEEP);
     painter.rect_stroke(
@@ -411,14 +437,7 @@ fn draw_open_loop(ui: &mut Ui, rect: Rect, lab: Lab, analysis: &Analysis) {
         &format!("u(t) · {}", lab.input_unit()),
         CYAN,
     );
-    block(
-        &painter,
-        plant,
-        "Planta",
-        lab.subtitle(),
-        "P(s)",
-        AMBER,
-    );
+    block(&painter, plant, "Planta", lab.subtitle(), "P(s)", AMBER);
     block(
         &painter,
         out,
@@ -427,18 +446,15 @@ fn draw_open_loop(ui: &mut Ui, rect: Rect, lab: Lab, analysis: &Analysis) {
         &format!("y(t) · {}", lab.output_unit()),
         ACCENT,
     );
-    arrow(
-        &painter,
-        src.right_center() + Vec2::new(6.0, 0.0),
-        plant.left_center() - Vec2::new(6.0, 0.0),
-        TEXT_SOFT,
-    );
-    arrow(
-        &painter,
-        plant.right_center() + Vec2::new(6.0, 0.0),
-        out.left_center() - Vec2::new(6.0, 0.0),
-        TEXT_SOFT,
-    );
+    let u_from = src.right_center() + Vec2::new(6.0, 0.0);
+    let u_to = plant.left_center() - Vec2::new(6.0, 0.0);
+    let y_from = plant.right_center() + Vec2::new(6.0, 0.0);
+    let y_to = out.left_center() - Vec2::new(6.0, 0.0);
+    arrow(&painter, u_from, u_to, TEXT_SOFT);
+    arrow(&painter, y_from, y_to, TEXT_SOFT);
+    let f = (time * 0.5) % 1.0;
+    painter.circle_filled(u_from + (u_to - u_from) * f, 2.2, CYAN);
+    painter.circle_filled(y_from + (y_to - y_from) * ((f + 0.35) % 1.0), 2.2, ACCENT);
     painter.text(
         egui::pos2((src.right() + plant.left()) * 0.5, cy - 9.0),
         Align2::CENTER_BOTTOM,
@@ -452,6 +468,26 @@ fn draw_open_loop(ui: &mut Ui, rect: Rect, lab: Lab, analysis: &Analysis) {
         "y(t)",
         FontId::new(8.8, egui::FontFamily::Monospace),
         ACCENT,
+    );
+    draw_scrolling_wave(
+        &painter,
+        Rect::from_min_max(
+            egui::pos2(src.left() + 10.0, src.bottom() - 16.0),
+            egui::pos2(src.right() - 10.0, src.bottom() - 6.0),
+        ),
+        waveform,
+        time,
+        CYAN,
+    );
+    draw_scrolling_wave(
+        &painter,
+        Rect::from_min_max(
+            egui::pos2(plant.left() + 12.0, plant.bottom() - 16.0),
+            egui::pos2(plant.right() - 12.0, plant.bottom() - 6.0),
+        ),
+        Waveform::Sine,
+        time * 0.8,
+        AMBER,
     );
     painter.text(
         rect.left_top() + Vec2::new(12.0, 10.0),
@@ -469,7 +505,7 @@ fn draw_open_loop(ui: &mut Ui, rect: Rect, lab: Lab, analysis: &Analysis) {
     );
 }
 
-fn draw_closed_loop(
+fn draw_closed_loop_old(
     ui: &mut Ui,
     rect: Rect,
     lab: Lab,
@@ -509,23 +545,15 @@ fn draw_closed_loop(
     let width = right - left;
     let sum_c = egui::pos2(left + 126.0, cy);
     let src = Rect::from_center_size(egui::pos2(left + 48.0, cy), Vec2::new(86.0, 54.0));
-    let controller = Rect::from_center_size(
-        egui::pos2(left + 0.36 * width, cy),
-        Vec2::new(128.0, 60.0),
-    );
-    let plant = Rect::from_center_size(
-        egui::pos2(left + 0.61 * width, cy),
-        Vec2::new(152.0, 66.0),
-    );
+    let controller =
+        Rect::from_center_size(egui::pos2(left + 0.36 * width, cy), Vec2::new(128.0, 60.0));
+    let plant = Rect::from_center_size(egui::pos2(left + 0.61 * width, cy), Vec2::new(152.0, 66.0));
     let sensor_rect = Rect::from_center_size(
         egui::pos2(left + 0.61 * width, feedback_y),
         Vec2::new(152.0, 46.0),
     );
     let tap = egui::pos2(plant.right() + 34.0, cy);
-    let out = Rect::from_center_size(
-        egui::pos2(right - 48.0, cy),
-        Vec2::new(88.0, 50.0),
-    );
+    let out = Rect::from_center_size(egui::pos2(right - 48.0, cy), Vec2::new(88.0, 50.0));
 
     block(
         &painter,
@@ -544,22 +572,8 @@ fn draw_closed_loop(
         "C(s)",
         ACCENT,
     );
-    block(
-        &painter,
-        plant,
-        "Planta",
-        lab.short(),
-        "P(s)",
-        AMBER,
-    );
-    block(
-        &painter,
-        out,
-        "Salida",
-        lab.output_name(),
-        "y(t)",
-        GREEN,
-    );
+    block(&painter, plant, "Planta", lab.short(), "P(s)", AMBER);
+    block(&painter, out, "Salida", lab.output_name(), "y(t)", GREEN);
     block(
         &painter,
         sensor_rect,
@@ -672,6 +686,887 @@ fn draw_closed_loop(
     );
 }
 
+// ---------------------------------------------------------------------------
+// Lienzo interactivo del lazo cerrado
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NodeId {
+    Source,
+    Sum,
+    Controller,
+    Plant,
+    Sensor,
+    Output,
+}
+
+impl NodeId {
+    const ALL: [Self; 6] = [
+        Self::Source,
+        Self::Sum,
+        Self::Controller,
+        Self::Plant,
+        Self::Sensor,
+        Self::Output,
+    ];
+
+    fn index(self) -> usize {
+        match self {
+            Self::Source => 0,
+            Self::Sum => 1,
+            Self::Controller => 2,
+            Self::Plant => 3,
+            Self::Sensor => 4,
+            Self::Output => 5,
+        }
+    }
+
+    fn color(self) -> Color32 {
+        match self {
+            Self::Source => CYAN,
+            Self::Sum => TEXT_SOFT,
+            Self::Controller => ACCENT,
+            Self::Plant => AMBER,
+            Self::Sensor => VIOLET,
+            Self::Output => GREEN,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PortSide {
+    In,
+    InMinus,
+    Out,
+}
+
+impl PortSide {
+    fn index(self) -> usize {
+        match self {
+            Self::In => 0,
+            Self::InMinus => 1,
+            Self::Out => 2,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PortId {
+    node: NodeId,
+    side: PortSide,
+}
+
+#[derive(Clone)]
+struct DiagramState {
+    offsets: [Vec2; 6],
+    links: Vec<(PortId, PortId)>,
+    pending: Option<PortId>,
+    num_text: String,
+    den_text: String,
+    custom: Option<TransferFunction>,
+    custom_key: u64,
+    custom_closed: Option<ClosedLoopAnalysis>,
+}
+
+impl Default for DiagramState {
+    fn default() -> Self {
+        let port = |node, side| PortId { node, side };
+        Self {
+            offsets: [Vec2::ZERO; 6],
+            links: vec![
+                (
+                    port(NodeId::Source, PortSide::Out),
+                    port(NodeId::Sum, PortSide::In),
+                ),
+                (
+                    port(NodeId::Sum, PortSide::Out),
+                    port(NodeId::Controller, PortSide::In),
+                ),
+                (
+                    port(NodeId::Controller, PortSide::Out),
+                    port(NodeId::Plant, PortSide::In),
+                ),
+                (
+                    port(NodeId::Plant, PortSide::Out),
+                    port(NodeId::Output, PortSide::In),
+                ),
+                (
+                    port(NodeId::Plant, PortSide::Out),
+                    port(NodeId::Sensor, PortSide::In),
+                ),
+                (
+                    port(NodeId::Sensor, PortSide::Out),
+                    port(NodeId::Sum, PortSide::InMinus),
+                ),
+            ],
+            pending: None,
+            num_text: String::new(),
+            den_text: String::new(),
+            custom: None,
+            custom_key: 0,
+            custom_closed: None,
+        }
+    }
+}
+
+fn node_rects(canvas: Rect, offsets: &[Vec2; 6]) -> [Rect; 6] {
+    let cy = canvas.top() + 84.0;
+    let feedback_y = canvas.top() + 196.0;
+    let left = canvas.left() + 24.0;
+    let right = canvas.right() - 24.0;
+    let width = (right - left).max(560.0);
+    let base = [
+        Rect::from_center_size(egui::pos2(left + 52.0, cy), Vec2::new(104.0, 60.0)),
+        Rect::from_center_size(egui::pos2(left + 132.0, cy), Vec2::new(38.0, 38.0)),
+        Rect::from_center_size(egui::pos2(left + 0.35 * width, cy), Vec2::new(136.0, 64.0)),
+        Rect::from_center_size(egui::pos2(left + 0.62 * width, cy), Vec2::new(164.0, 70.0)),
+        Rect::from_center_size(
+            egui::pos2(left + 0.62 * width + 44.0, feedback_y),
+            Vec2::new(154.0, 48.0),
+        ),
+        Rect::from_center_size(egui::pos2(right - 52.0, cy), Vec2::new(92.0, 52.0)),
+    ];
+    let mut out = base;
+    for (i, rect) in out.iter_mut().enumerate() {
+        let offset = Vec2::new(
+            offsets[i].x.clamp(-170.0, 170.0),
+            offsets[i].y.clamp(-46.0, 118.0),
+        );
+        *rect = rect.translate(offset);
+    }
+    out
+}
+
+fn port_position(node: NodeId, side: PortSide, rect: Rect) -> egui::Pos2 {
+    match (node, side) {
+        (NodeId::Sum, PortSide::In) => egui::pos2(rect.left(), rect.center().y - 7.0),
+        (NodeId::Sum, PortSide::InMinus) => egui::pos2(rect.center().x, rect.bottom()),
+        (NodeId::Sum, PortSide::Out) => egui::pos2(rect.right(), rect.center().y),
+        // El sensor vive en el camino de realimentación: entra por la derecha
+        // y sale por la izquierda.
+        (NodeId::Sensor, PortSide::In) => rect.right_center(),
+        (NodeId::Sensor, PortSide::Out) => rect.left_center(),
+        (_, PortSide::In) | (_, PortSide::InMinus) => rect.left_center(),
+        (_, PortSide::Out) => rect.right_center(),
+    }
+}
+
+fn node_ports(node: NodeId) -> &'static [PortSide] {
+    match node {
+        NodeId::Sum => &[PortSide::In, PortSide::InMinus, PortSide::Out],
+        NodeId::Output => &[PortSide::In],
+        _ => &[PortSide::In, PortSide::Out],
+    }
+}
+
+fn route(from: egui::Pos2, to: egui::Pos2, to_node: NodeId, to_side: PortSide) -> Vec<egui::Pos2> {
+    if (from.y - to.y).abs() < 12.0 {
+        vec![from, to]
+    } else if to.y > from.y {
+        // El sensor recibe por su lado derecho: rodea el bloque antes de
+        // entrar para no atravesarlo.
+        if to_node == NodeId::Sensor && to_side == PortSide::In {
+            vec![
+                from,
+                egui::pos2(to.x + 18.0, from.y),
+                egui::pos2(to.x + 18.0, to.y),
+                to,
+            ]
+        } else {
+            vec![from, egui::pos2(from.x, to.y), to]
+        }
+    } else {
+        vec![from, egui::pos2(to.x, from.y), to]
+    }
+}
+
+fn polyline_point(path: &[egui::Pos2], fraction: f32) -> egui::Pos2 {
+    let total: f32 = path.windows(2).map(|w| (w[1] - w[0]).length()).sum();
+    let mut target = total * fraction.clamp(0.0, 1.0);
+    for pair in path.windows(2) {
+        let segment = (pair[1] - pair[0]).length();
+        if target <= segment || segment < 1e-6 {
+            let f = if segment > 1e-6 {
+                target / segment
+            } else {
+                0.0
+            };
+            return pair[0] + (pair[1] - pair[0]) * f;
+        }
+        target -= segment;
+    }
+    *path.last().unwrap_or(&egui::Pos2::ZERO)
+}
+
+fn draw_wire(
+    painter: &egui::Painter,
+    path: &[egui::Pos2],
+    color: Color32,
+    time: f32,
+    animated: bool,
+) {
+    for pair in path.windows(2) {
+        painter.line_segment(
+            [pair[0], pair[1]],
+            Stroke::new(1.6_f32, color.gamma_multiply(0.72)),
+        );
+    }
+    if animated {
+        for k in 0..2 {
+            let f = (time * 0.32 + k as f32 * 0.5) % 1.0;
+            let p = polyline_point(path, f);
+            painter.circle_filled(p, 3.6, color.gamma_multiply(0.16));
+            painter.circle_filled(p, 1.8, color);
+        }
+    }
+    if path.len() >= 2 {
+        let a = path[path.len() - 2];
+        let b = path[path.len() - 1];
+        let delta = b - a;
+        if delta.length() > 2.0 {
+            let dir = delta.normalized();
+            let normal = Vec2::new(-dir.y, dir.x);
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    b,
+                    b - dir * 7.0 + normal * 3.6,
+                    b - dir * 7.0 - normal * 3.6,
+                ],
+                color,
+                Stroke::NONE,
+            ));
+        }
+    }
+}
+
+fn draw_scrolling_wave(
+    painter: &egui::Painter,
+    rect: Rect,
+    waveform: Waveform,
+    time: f32,
+    color: Color32,
+) {
+    if rect.width() < 8.0 || rect.height() < 3.0 {
+        return;
+    }
+    let mut points = Vec::with_capacity(48);
+    for i in 0..48 {
+        let f = i as f32 / 47.0;
+        let phase = (f * 2.0 - time * 0.55).rem_euclid(1.0);
+        let value = match waveform {
+            Waveform::Step => {
+                if phase < 0.5 {
+                    -0.6
+                } else {
+                    0.6
+                }
+            }
+            Waveform::Sine => (phase * std::f32::consts::TAU).sin() * 0.7,
+            Waveform::Square => {
+                if phase < 0.5 {
+                    0.7
+                } else {
+                    -0.7
+                }
+            }
+            Waveform::Triangle => (1.0 - 4.0 * (phase - 0.5).abs()) * 0.7,
+        };
+        points.push(egui::pos2(
+            rect.left() + f * rect.width(),
+            rect.center().y - value * rect.height() * 0.5,
+        ));
+    }
+    painter.add(egui::Shape::line(
+        points,
+        Stroke::new(1.0_f32, color.gamma_multiply(0.85)),
+    ));
+}
+
+fn draw_sparkline(painter: &egui::Painter, rect: Rect, values: &[f64], color: Color32) {
+    if rect.width() < 8.0 || values.len() < 2 {
+        return;
+    }
+    let start = values.len().saturating_sub(140);
+    let values = &values[start..];
+    let max = values.iter().fold(1e-9_f64, |acc, v| acc.max(v.abs())) as f32;
+    let mut points = Vec::with_capacity(values.len());
+    for (i, v) in values.iter().enumerate() {
+        let x = rect.left() + rect.width() * i as f32 / (values.len().max(2) - 1) as f32;
+        let y = rect.center().y - (*v as f32 / max) * rect.height() * 0.42;
+        points.push(egui::pos2(x, y));
+    }
+    painter.add(egui::Shape::line(points, Stroke::new(1.0_f32, color)));
+}
+
+fn draw_summing_node(painter: &egui::Painter, rect: Rect) {
+    let center = rect.center();
+    let radius = rect.width() * 0.5;
+    painter.circle_filled(center, radius, CARD_ALT);
+    painter.circle_stroke(center, radius, Stroke::new(1.5_f32, TEXT_SOFT));
+    painter.line_segment(
+        [
+            egui::pos2(center.x - radius * 0.45, center.y),
+            egui::pos2(center.x + radius * 0.45, center.y),
+        ],
+        Stroke::new(1.4_f32, TEXT_SOFT),
+    );
+    painter.line_segment(
+        [
+            egui::pos2(center.x, center.y - radius * 0.45),
+            egui::pos2(center.x, center.y + radius * 0.45),
+        ],
+        Stroke::new(1.4_f32, TEXT_SOFT),
+    );
+    painter.text(
+        egui::pos2(rect.left() + 6.0, center.y - 7.0),
+        Align2::CENTER_CENTER,
+        "+",
+        FontId::new(9.0, egui::FontFamily::Monospace),
+        CYAN,
+    );
+    painter.text(
+        egui::pos2(center.x - 7.0, rect.bottom() - 5.0),
+        Align2::CENTER_CENTER,
+        "−",
+        FontId::new(9.0, egui::FontFamily::Monospace),
+        VIOLET,
+    );
+}
+
+fn draw_node(
+    painter: &egui::Painter,
+    rect: Rect,
+    node: NodeId,
+    lab: Lab,
+    control: &ControlConfig,
+    sensor: &SensorConfig,
+    waveform: Waveform,
+    trace: &Trace,
+    time: f32,
+    custom_active: bool,
+) {
+    if node == NodeId::Sum {
+        draw_summing_node(painter, rect);
+        return;
+    }
+    let color = node.color();
+    painter.rect_filled(
+        rect.translate(Vec2::new(0.0, 3.0)),
+        CornerRadius::same(10),
+        Color32::from_black_alpha(55),
+    );
+    painter.rect_filled(rect, CornerRadius::same(10), CARD_ALT);
+    painter.line_segment(
+        [
+            egui::pos2(rect.left() + 14.0, rect.top() + 1.0),
+            egui::pos2(rect.right() - 14.0, rect.top() + 1.0),
+        ],
+        Stroke::new(1.0_f32, Color32::from_white_alpha(9)),
+    );
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(10),
+        Stroke::new(1.0_f32, color.gamma_multiply(0.5)),
+        StrokeKind::Inside,
+    );
+    painter.rect_filled(
+        Rect::from_min_size(rect.min + Vec2::new(10.0, 9.0), Vec2::new(22.0, 2.5)),
+        CornerRadius::same(2),
+        color,
+    );
+    let glyph = match node {
+        NodeId::Source => "∿",
+        NodeId::Controller => "C",
+        NodeId::Plant => "P",
+        NodeId::Sensor => "H",
+        NodeId::Output => "→",
+        NodeId::Sum => "",
+    };
+    painter.text(
+        rect.right_top() + Vec2::new(-11.0, 11.0),
+        Align2::RIGHT_TOP,
+        glyph,
+        FontId::new(10.0, egui::FontFamily::Monospace),
+        color.gamma_multiply(0.85),
+    );
+
+    let (title, subtitle, formula) = match node {
+        NodeId::Source => (t("Referencia"), "r(t)", t("consigna")),
+        NodeId::Controller => (t("Controlador"), control.mode.label(), "C(s)"),
+        NodeId::Plant => (
+            t("Planta"),
+            lab.short(),
+            if custom_active {
+                "P(s) · editada"
+            } else {
+                "P(s)"
+            },
+        ),
+        NodeId::Sensor => (t("Sensor"), sensor.kind.short(), "H_s(s)"),
+        NodeId::Output => (t("Salida"), lab.output_name(), "y(t)"),
+        NodeId::Sum => ("", "", ""),
+    };
+    painter.text(
+        egui::pos2(rect.center().x, rect.center().y - 15.0),
+        Align2::CENTER_CENTER,
+        title,
+        semi(10.4),
+        TEXT,
+    );
+    painter.text(
+        egui::pos2(rect.center().x, rect.center().y + 1.0),
+        Align2::CENTER_CENTER,
+        subtitle,
+        FontId::new(8.3, egui::FontFamily::Monospace),
+        color,
+    );
+    painter.text(
+        egui::pos2(rect.center().x, rect.center().y + 15.0),
+        Align2::CENTER_CENTER,
+        formula,
+        FontId::new(8.0, egui::FontFamily::Monospace),
+        MUTED,
+    );
+
+    // Micro-animación dentro de cada bloque.
+    let wave_rect = Rect::from_min_max(
+        egui::pos2(rect.left() + 10.0, rect.bottom() - 17.0),
+        egui::pos2(rect.right() - 10.0, rect.bottom() - 6.0),
+    );
+    match node {
+        NodeId::Source => draw_scrolling_wave(painter, wave_rect, waveform, time, CYAN),
+        NodeId::Plant => draw_sparkline(painter, wave_rect, &trace.output, AMBER),
+        NodeId::Controller => {
+            let n = 14;
+            for k in 0..n {
+                let f = k as f32 / (n - 1) as f32;
+                let amp = ((f * 3.0 - time * 0.9).rem_euclid(1.0) * std::f32::consts::TAU)
+                    .sin()
+                    .abs();
+                let x = wave_rect.left() + f * wave_rect.width();
+                let h = 2.0 + amp * wave_rect.height() * 0.8;
+                painter.line_segment(
+                    [
+                        egui::pos2(x, wave_rect.bottom()),
+                        egui::pos2(x, wave_rect.bottom() - h),
+                    ],
+                    Stroke::new(1.2_f32, ACCENT.gamma_multiply(0.75)),
+                );
+            }
+        }
+        NodeId::Sensor => {
+            draw_scrolling_wave(painter, wave_rect, Waveform::Sine, time * 1.3, VIOLET)
+        }
+        _ => {}
+    }
+}
+
+fn draw_mini_scope(ui: &Ui, rect: Rect, values: &[f64], color: Color32, title: &str, active: bool) {
+    if rect.width() < 60.0 || rect.height() < 34.0 {
+        return;
+    }
+    let painter = ui.painter_at(rect);
+    // Canal alfa: el fondo de la retícula del lienzo se transparenta.
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(9),
+        Color32::from_rgba_unmultiplied(10, 16, 22, 160),
+    );
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(9),
+        Stroke::new(
+            1.0_f32,
+            color.gamma_multiply(if active { 0.55 } else { 0.22 }),
+        ),
+        StrokeKind::Inside,
+    );
+    let plot = Rect::from_min_max(
+        egui::pos2(rect.left() + 9.0, rect.top() + 17.0),
+        egui::pos2(rect.right() - 9.0, rect.bottom() - 7.0),
+    );
+    for k in 1..4 {
+        let f = k as f32 / 4.0;
+        painter.line_segment(
+            [
+                egui::pos2(plot.left(), plot.top() + plot.height() * f),
+                egui::pos2(plot.right(), plot.top() + plot.height() * f),
+            ],
+            Stroke::new(1.0_f32, GRID),
+        );
+        painter.line_segment(
+            [
+                egui::pos2(plot.left() + plot.width() * f, plot.top()),
+                egui::pos2(plot.left() + plot.width() * f, plot.bottom()),
+            ],
+            Stroke::new(1.0_f32, GRID),
+        );
+    }
+    painter.text(
+        egui::pos2(rect.left() + 9.0, rect.top() + 5.0),
+        Align2::LEFT_TOP,
+        title,
+        FontId::new(8.2, egui::FontFamily::Monospace),
+        color.gamma_multiply(0.9),
+    );
+    if !active {
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            "conecta el sensor para ver la señal",
+            FontId::new(8.2, egui::FontFamily::Proportional),
+            FAINT,
+        );
+        return;
+    }
+    if values.len() < 2 {
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            t("adquiriendo datos…"),
+            FontId::new(8.2, egui::FontFamily::Monospace),
+            FAINT,
+        );
+        return;
+    }
+    let start = values.len().saturating_sub(220);
+    let values = &values[start..];
+    let max = values.iter().fold(1e-9_f64, |acc, v| acc.max(v.abs())) as f32;
+    let mut points = Vec::with_capacity(values.len());
+    for (i, v) in values.iter().enumerate() {
+        let x = plot.left() + plot.width() * i as f32 / (values.len().max(2) - 1) as f32;
+        let y = plot.center().y - (*v as f32 / max) * plot.height() * 0.45;
+        points.push(egui::pos2(x, y));
+    }
+    painter.add(egui::Shape::line(points, Stroke::new(1.2_f32, color)));
+}
+
+fn parse_coeffs(text: &str) -> Option<Vec<f64>> {
+    let values: Vec<f64> = text
+        .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+        .filter(|part| !part.is_empty())
+        .map(|part| part.parse::<f64>().ok())
+        .collect::<Option<Vec<_>>>()?;
+    if values.is_empty() || values.iter().any(|v| !v.is_finite()) {
+        None
+    } else {
+        Some(values)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_closed_loop(
+    ui: &mut Ui,
+    rect: Rect,
+    lab: Lab,
+    control: &ControlConfig,
+    sensor: &SensorConfig,
+    waveform: Waveform,
+    trace: &Trace,
+) -> (Option<TransferFunction>, Option<ClosedLoopAnalysis>) {
+    let id = ui.id().with(("closed-loop-editor", lab as usize));
+    let time = ui.input(|i| i.time) as f32;
+    let mut state = ui
+        .data(|data| data.get_temp::<DiagramState>(id))
+        .unwrap_or_default();
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, CornerRadius::same(9), BG_DEEP);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(9),
+        Stroke::new(1.0_f32, BORDER),
+        StrokeKind::Inside,
+    );
+    let step = 34.0;
+    let mut x = rect.left();
+    while x < rect.right() {
+        painter.line_segment(
+            [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
+            Stroke::new(1.0_f32, GRID),
+        );
+        x += step;
+    }
+    let mut y = rect.top();
+    while y < rect.bottom() {
+        painter.line_segment(
+            [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+            Stroke::new(1.0_f32, GRID),
+        );
+        y += step;
+    }
+    painter.text(
+        rect.left_top() + Vec2::new(12.0, 10.0),
+        Align2::LEFT_TOP,
+        t("REALIMENTACIÓN CON SENSOR · arrastra, conecta y edita"),
+        semi(8.0),
+        FAINT,
+    );
+    painter.text(
+        rect.right_top() + Vec2::new(-12.0, 10.0),
+        Align2::RIGHT_TOP,
+        sensor.kind.model_short(),
+        FontId::new(8.0, egui::FontFamily::Monospace),
+        VIOLET,
+    );
+
+    // 1. Arrastrar bloques.
+    let mut rects = node_rects(rect, &state.offsets);
+    for node in NodeId::ALL {
+        let index = node.index();
+        let response = ui.interact(
+            rects[index],
+            id.with(("node", index)),
+            Sense::click_and_drag(),
+        );
+        if response.dragged() {
+            state.offsets[index] += response.drag_delta();
+        }
+        if response.hovered() || response.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+        }
+    }
+    rects = node_rects(rect, &state.offsets);
+
+    // 2. Puertos y conexiones.
+    let mut ports: Vec<(PortId, egui::Pos2)> = Vec::new();
+    for node in NodeId::ALL {
+        for side in node_ports(node) {
+            ports.push((
+                PortId { node, side: *side },
+                port_position(node, *side, rects[node.index()]),
+            ));
+        }
+    }
+    for (port, position) in &ports {
+        let response = ui.interact(
+            Rect::from_center_size(*position, Vec2::splat(16.0)),
+            id.with(("port", port.node.index(), port.side.index())),
+            Sense::drag(),
+        );
+        if response.drag_started() {
+            state.pending = Some(*port);
+        }
+        if response.hovered() || response.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+    }
+    if state.pending.is_some() {
+        if let (Some(pointer), Some((_, start))) = (
+            ui.input(|i| i.pointer.interact_pos()),
+            ports.iter().find(|(port, _)| Some(*port) == state.pending),
+        ) {
+            ui.painter()
+                .line_segment([*start, pointer], Stroke::new(1.4_f32, ACCENT));
+        }
+        if ui.input(|i| i.pointer.any_released()) {
+            let target = ui.input(|i| i.pointer.interact_pos()).and_then(|pointer| {
+                ports
+                    .iter()
+                    .find(|(_, position)| (*position - pointer).length() < 16.0)
+                    .map(|(port, _)| *port)
+            });
+            if let (Some(pending), Some(target)) = (state.pending, target) {
+                if pending.node != target.node {
+                    if pending.side == PortSide::Out && target.side != PortSide::Out {
+                        state.links.retain(|(_, to)| *to != target);
+                        state.links.push((pending, target));
+                    } else if target.side == PortSide::Out && pending.side != PortSide::Out {
+                        state.links.retain(|(_, to)| *to != pending);
+                        state.links.push((target, pending));
+                    }
+                }
+            }
+            state.pending = None;
+        }
+    }
+
+    // 3. Borrar conexiones con el botón que aparece en el centro del cable.
+    let mut remove_link = None;
+    for (index, (from, to)) in state.links.iter().enumerate() {
+        let path = route(
+            port_position(from.node, from.side, rects[from.node.index()]),
+            port_position(to.node, to.side, rects[to.node.index()]),
+            to.node,
+            to.side,
+        );
+        let middle = polyline_point(&path, 0.5);
+        let response = ui.interact(
+            Rect::from_center_size(middle, Vec2::splat(16.0)),
+            id.with(("link", index)),
+            Sense::click(),
+        );
+        if response.hovered() {
+            ui.painter().circle_filled(middle, 7.0, CORAL_DEEP);
+            ui.painter()
+                .text(middle, Align2::CENTER_CENTER, "×", semi(10.0), CORAL);
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if response.clicked() {
+            remove_link = Some(index);
+        }
+    }
+    if let Some(index) = remove_link {
+        state.links.remove(index);
+    }
+
+    // 4. Cables animados.
+    for (from, to) in &state.links {
+        let path = route(
+            port_position(from.node, from.side, rects[from.node.index()]),
+            port_position(to.node, to.side, rects[to.node.index()]),
+            to.node,
+            to.side,
+        );
+        draw_wire(&painter, &path, from.node.color(), time, true);
+    }
+
+    // 5. Bloques.
+    let custom_active = state.custom.is_some();
+    for node in NodeId::ALL {
+        draw_node(
+            &painter,
+            rects[node.index()],
+            node,
+            lab,
+            control,
+            sensor,
+            waveform,
+            trace,
+            time,
+            custom_active,
+        );
+    }
+
+    // 6. Puertos.
+    for (port, position) in &ports {
+        let color = port.node.color();
+        painter.circle_filled(*position, 4.4, BG_DEEP);
+        painter.circle_stroke(*position, 4.4, Stroke::new(1.4_f32, color));
+        painter.circle_filled(*position, 2.0, color);
+    }
+
+    // 7. Mini osciloscopios con canal alfa.
+    let sensor_connected = state.links.iter().any(|(from, to)| {
+        from.node == NodeId::Plant
+            && from.side == PortSide::Out
+            && to.node == NodeId::Sensor
+            && to.side == PortSide::In
+    });
+    let scope_gap = 10.0;
+    let scope_w = (rect.width() - 3.0 * 16.0 - scope_gap) * 0.5;
+    let scope_y = rect.top() + 246.0;
+    let pre_rect = Rect::from_min_size(
+        egui::pos2(rect.left() + 16.0, scope_y),
+        Vec2::new(scope_w, 86.0),
+    );
+    let post_rect = Rect::from_min_size(
+        egui::pos2(pre_rect.right() + scope_gap, scope_y),
+        Vec2::new(scope_w, 86.0),
+    );
+    draw_mini_scope(
+        ui,
+        pre_rect,
+        &trace.output,
+        AMBER,
+        t("y(t) · salida de planta (pre-realimentación)"),
+        true,
+    );
+    let sensor_signal: Vec<f64> = trace.output.iter().map(|v| v * sensor.gain).collect();
+    draw_mini_scope(
+        ui,
+        post_rect,
+        &sensor_signal,
+        VIOLET,
+        t("y_m(t) · salida del sensor (post-realimentación)"),
+        sensor_connected,
+    );
+
+    // 8. Editor de la función de transferencia de la planta.
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("P(s)").font(semi(9.6)).color(AMBER));
+        ui.add(
+            egui::TextEdit::singleline(&mut state.num_text)
+                .hint_text("num: 1, 2")
+                .desired_width(96.0)
+                .font(mono(9.4)),
+        );
+        ui.add(
+            egui::TextEdit::singleline(&mut state.den_text)
+                .hint_text("den: 1, 0.8, 1")
+                .desired_width(116.0)
+                .font(mono(9.4)),
+        );
+        if ui
+            .add(
+                egui::Button::new(
+                    RichText::new(t("Aplicar P(s)"))
+                        .font(semi(9.0))
+                        .color(BG_DEEP),
+                )
+                .fill(AMBER)
+                .corner_radius(6)
+                .min_size(Vec2::new(0.0, 22.0)),
+            )
+            .clicked()
+        {
+            if let (Some(num), Some(den)) =
+                (parse_coeffs(&state.num_text), parse_coeffs(&state.den_text))
+            {
+                if den.iter().any(|v| v.abs() > 1e-12) {
+                    let tf = TransferFunction {
+                        num: Poly::from_descending(&num),
+                        den: Poly::from_descending(&den),
+                    };
+                    state.custom_key = 0;
+                    state.custom = Some(tf);
+                }
+            }
+        }
+        if state.custom.is_some()
+            && ui
+                .add(
+                    egui::Button::new(RichText::new(t("Restablecer")).font(semi(9.0)).color(MUTED))
+                        .fill(CARD_ALT)
+                        .stroke(Stroke::new(1.0_f32, BORDER))
+                        .corner_radius(6)
+                        .min_size(Vec2::new(0.0, 22.0)),
+                )
+                .clicked()
+        {
+            state.custom = None;
+            state.custom_key = 0;
+            state.custom_closed = None;
+            state.num_text.clear();
+            state.den_text.clear();
+        }
+        ui.label(
+            RichText::new(t("edita num/den en potencias descendentes de s"))
+                .size(8.4)
+                .color(FAINT),
+        );
+    });
+
+    // Recalcula el lazo cerrado de la P(s) editada solo si cambió el
+    // controlador o el tiempo de muestreo.
+    if let Some(tf) = state.custom.clone() {
+        let key = control.key(&tf, DEFAULT_TS);
+        if key != state.custom_key {
+            state.custom_key = key;
+            state.custom_closed = if control.is_closed_loop() {
+                ClosedLoopAnalysis::build(&tf, control, DEFAULT_TS)
+            } else {
+                None
+            };
+        }
+    }
+    let result = (state.custom.clone(), state.custom_closed.clone());
+    ui.data_mut(|data| {
+        *data.get_temp_mut_or_default::<DiagramState>(id) = state;
+    });
+    result
+}
+
 fn block(
     painter: &egui::Painter,
     rect: Rect,
@@ -680,9 +1575,21 @@ fn block(
     formula: &str,
     color: Color32,
 ) {
-    painter.rect_filled(rect, CornerRadius::same(9), CARD_ALT);
     painter.rect_filled(
-        Rect::from_min_size(rect.min + Vec2::new(9.0, 8.0), Vec2::new(18.0, 2.0)),
+        rect.translate(Vec2::new(0.0, 3.0)),
+        CornerRadius::same(9),
+        Color32::from_black_alpha(50),
+    );
+    painter.rect_filled(rect, CornerRadius::same(9), CARD_ALT);
+    painter.line_segment(
+        [
+            egui::pos2(rect.left() + 14.0, rect.top() + 1.0),
+            egui::pos2(rect.right() - 14.0, rect.top() + 1.0),
+        ],
+        Stroke::new(1.0_f32, Color32::from_white_alpha(8)),
+    );
+    painter.rect_filled(
+        Rect::from_min_size(rect.min + Vec2::new(9.0, 8.0), Vec2::new(20.0, 2.5)),
         CornerRadius::same(2),
         color,
     );
@@ -854,10 +1761,7 @@ fn draw_sensor_icon(painter: &egui::Painter, rect: Rect, kind: SensorKind, color
             painter.add(egui::Shape::line(pts, stroke));
         }
         SensorKind::Thermocouple => {
-            painter.line_segment(
-                [egui::pos2(rect.left(), c.y - s * 0.4), c],
-                stroke,
-            );
+            painter.line_segment([egui::pos2(rect.left(), c.y - s * 0.4), c], stroke);
             painter.line_segment(
                 [egui::pos2(rect.right(), c.y - s * 0.4), c],
                 Stroke::new(1.4_f32, AMBER),
@@ -891,11 +1795,7 @@ fn draw_sensor_icon(painter: &egui::Painter, rect: Rect, kind: SensorKind, color
                 );
                 let tip = egui::pos2(rect.right(), y);
                 painter.add(egui::Shape::convex_polygon(
-                    vec![
-                        tip,
-                        tip - Vec2::new(5.0, 2.5),
-                        tip - Vec2::new(5.0, -2.5),
-                    ],
+                    vec![tip, tip - Vec2::new(5.0, 2.5), tip - Vec2::new(5.0, -2.5)],
                     color,
                     Stroke::NONE,
                 ));
@@ -909,10 +1809,7 @@ fn draw_sensor_icon(painter: &egui::Painter, rect: Rect, kind: SensorKind, color
             for k in 0..4 {
                 let x = c.x - 2.0 + k as f32 * 3.0;
                 painter.line_segment(
-                    [
-                        egui::pos2(x, c.y - 4.0),
-                        egui::pos2(x + 2.0, c.y + 4.0),
-                    ],
+                    [egui::pos2(x, c.y - 4.0), egui::pos2(x + 2.0, c.y + 4.0)],
                     stroke,
                 );
             }
@@ -968,8 +1865,8 @@ fn card(ui: &mut Ui, title: &str, subtitle: &str, body: impl FnOnce(&mut Ui)) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new(title).font(semi(13.2)).color(TEXT));
-                ui.label(RichText::new(subtitle).size(9.0).color(MUTED));
+                ui.label(RichText::new(t(title)).font(semi(13.2)).color(TEXT));
+                ui.label(RichText::new(t(subtitle)).size(9.0).color(MUTED));
             });
             ui.add_space(5.0);
             body(ui);
@@ -983,5 +1880,50 @@ fn lab_color(lab: Lab) -> Color32 {
         Lab::Motor => CYAN,
         Lab::Pneumatic => VIOLET,
         Lab::Hydraulic => CORAL,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_transfer_function_coefficients() {
+        assert_eq!(parse_coeffs("1, 0.8; 13.333"), Some(vec![1.0, 0.8, 13.333]));
+        assert_eq!(parse_coeffs("  "), None);
+        assert_eq!(parse_coeffs("1, nope"), None);
+    }
+
+    #[test]
+    fn block_diagram_renders_without_panicking() {
+        use crate::systems::rlc::RlcSystem;
+
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        apply_style(&ctx);
+        let analysis = RlcSystem::new().model.analysis;
+        let control = ControlConfig::default();
+        let mut sensor = SensorConfig::default_for(Lab::Rlc);
+        let trace = Trace::default();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(Rect::from_min_size(
+            egui::Pos2::ZERO,
+            Vec2::new(1200.0, 900.0),
+        ));
+        let output = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                draw_tab(
+                    ui,
+                    Lab::Rlc,
+                    &analysis,
+                    &control,
+                    None,
+                    &mut sensor,
+                    Waveform::Sine,
+                    &trace,
+                );
+            });
+        });
+        assert!(!output.shapes.is_empty());
     }
 }

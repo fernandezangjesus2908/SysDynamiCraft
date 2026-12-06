@@ -32,9 +32,17 @@ pub fn draw_rlc(
         fmt_num(system.output()),
         Lab::Rlc.output_unit()
     );
-    panel(ui, height, Lab::Rlc, playing, pulse, &readout, |painter, rect| {
-        scene_rlc(painter, rect, system);
-    })
+    panel(
+        ui,
+        height,
+        Lab::Rlc,
+        playing,
+        pulse,
+        &readout,
+        |painter, rect| {
+            scene_rlc(painter, rect, system);
+        },
+    )
 }
 
 pub fn draw_mas(
@@ -50,9 +58,17 @@ pub fn draw_mas(
         fmt_num(system.output()),
         Lab::Mas.output_unit()
     );
-    panel(ui, height, Lab::Mas, playing, pulse, &readout, |painter, rect| {
-        scene_mas(painter, rect, system);
-    })
+    panel(
+        ui,
+        height,
+        Lab::Mas,
+        playing,
+        pulse,
+        &readout,
+        |painter, rect| {
+            scene_mas(painter, rect, system);
+        },
+    )
 }
 
 pub fn draw_motor(
@@ -68,9 +84,17 @@ pub fn draw_motor(
         fmt_num(system.output()),
         Lab::Motor.output_unit()
     );
-    panel(ui, height, Lab::Motor, playing, pulse, &readout, |painter, rect| {
-        scene_motor(painter, rect, system);
-    })
+    panel(
+        ui,
+        height,
+        Lab::Motor,
+        playing,
+        pulse,
+        &readout,
+        |painter, rect| {
+            scene_motor(painter, rect, system);
+        },
+    )
 }
 
 pub fn draw_fluid(
@@ -91,9 +115,42 @@ pub fn draw_fluid(
         fmt_num(system.output()),
         lab.output_unit()
     );
-    panel(ui, height, lab, playing, pulse, &readout, |painter, rect| {
-        scene_fluid(painter, rect, system, lab);
-    })
+    panel(
+        ui,
+        height,
+        lab,
+        playing,
+        pulse,
+        &readout,
+        |painter, rect| {
+            scene_fluid(painter, rect, system, lab);
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::systems::rlc::RlcSystem;
+
+    #[test]
+    fn mini_renders_at_compact_height() {
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::apply_style(&ctx);
+        let rlc = RlcSystem::new();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(Rect::from_min_size(
+            egui::Pos2::ZERO,
+            Vec2::new(900.0, 300.0),
+        ));
+        let output = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                draw_rlc(ui, 104.0, &rlc, true, 0.5);
+            });
+        });
+        assert!(!output.shapes.is_empty());
+    }
 }
 
 fn panel(
@@ -119,7 +176,7 @@ fn panel(
     ui.painter().text(
         egui::pos2(inner.left() + 14.0, inner.top() + 2.0),
         Align2::LEFT_TOP,
-        "Sistema activo en miniatura",
+        crate::i18n::t("Sistema activo en miniatura"),
         semi(11.6),
         TEXT,
     );
@@ -156,15 +213,16 @@ fn panel(
         live_color,
     );
 
-    let body_rect = Rect::from_min_max(
-        egui::pos2(inner.left(), inner.top() + 31.0),
-        inner.max,
-    );
+    let body_rect = Rect::from_min_max(egui::pos2(inner.left(), inner.top() + 31.0), inner.max);
     if body_rect.width() < 40.0 || body_rect.height() < 24.0 {
         return response;
     }
     let painter = ui.painter_at(body_rect);
-    painter.rect_filled(body_rect, CornerRadius::same(8), Color32::from_rgb(7, 12, 16));
+    painter.rect_filled(
+        body_rect,
+        CornerRadius::same(8),
+        Color32::from_rgb(7, 12, 16),
+    );
     painter.rect_stroke(
         body_rect,
         CornerRadius::same(8),
@@ -201,24 +259,37 @@ fn scene_rlc(painter: &Painter, rect: Rect, system: &RlcSystem) {
         let f = k as f32 / 18.0;
         wave.push(egui::pos2(
             source.x - 8.0 + f * 16.0,
-            source.y + (f * TAU * 1.4 * u.signum() as f32 + system.sim.time as f32 * 3.0).sin() * 4.5,
+            source.y
+                + (f * TAU * 1.4 * u.signum() as f32 + system.sim.time as f32 * 3.0).sin() * 4.5,
         ));
     }
     painter.add(Shape::line(wave, Stroke::new(1.3_f32, AMBER)));
     painter.line_segment(
-        [egui::pos2(source.x, source.y + 16.0), egui::pos2(source.x, ground_y)],
+        [
+            egui::pos2(source.x, source.y + 16.0),
+            egui::pos2(source.x, ground_y),
+        ],
         wire,
     );
     painter.line_segment(
-        [egui::pos2(source.x - 7.0, ground_y), egui::pos2(source.x + 7.0, ground_y)],
+        [
+            egui::pos2(source.x - 7.0, ground_y),
+            egui::pos2(source.x + 7.0, ground_y),
+        ],
         wire,
     );
     painter.line_segment(
-        [egui::pos2(source.x - 12.0, ground_y - 4.0), egui::pos2(source.x - 7.0, ground_y)],
+        [
+            egui::pos2(source.x - 12.0, ground_y - 4.0),
+            egui::pos2(source.x - 7.0, ground_y),
+        ],
         wire,
     );
     painter.line_segment(
-        [egui::pos2(source.x + 12.0, ground_y - 4.0), egui::pos2(source.x + 7.0, ground_y)],
+        [
+            egui::pos2(source.x + 12.0, ground_y - 4.0),
+            egui::pos2(source.x + 7.0, ground_y),
+        ],
         wire,
     );
     painter.text(
@@ -230,7 +301,10 @@ fn scene_rlc(painter: &Painter, rect: Rect, system: &RlcSystem) {
     );
 
     // Conexión superior y etapas.
-    painter.line_segment([egui::pos2(source.x + 16.0, cy), egui::pos2(start, cy)], wire);
+    painter.line_segment(
+        [egui::pos2(source.x + 16.0, cy), egui::pos2(start, cy)],
+        wire,
+    );
     let mut x = start;
     for k in 0..stages {
         // Inductor en serie.
@@ -277,7 +351,10 @@ fn scene_rlc(painter: &Painter, rect: Rect, system: &RlcSystem) {
 
     // Línea de salida y sonda.
     let out_x = (x - stage_w * 0.15).min(end);
-    painter.line_segment([egui::pos2(x - stage_w + 8.0, cy), egui::pos2(out_x, cy)], wire);
+    painter.line_segment(
+        [egui::pos2(x - stage_w + 8.0, cy), egui::pos2(out_x, cy)],
+        wire,
+    );
     painter.circle_filled(egui::pos2(out_x, cy), 3.0, ACCENT);
     painter.line_segment(
         [egui::pos2(out_x, cy), egui::pos2(out_x, cy + 18.0)],
@@ -356,7 +433,10 @@ fn scene_mas(painter: &Painter, rect: Rect, system: &MasSystem) {
         BORDER_STRONG,
     );
     painter.line_segment(
-        [egui::pos2(wall_x, center_y - 28.0), egui::pos2(wall_x, floor)],
+        [
+            egui::pos2(wall_x, center_y - 28.0),
+            egui::pos2(wall_x, floor),
+        ],
         Stroke::new(2.0_f32, TEXT_SOFT),
     );
     for k in 0..4 {
@@ -369,19 +449,14 @@ fn scene_mas(painter: &Painter, rect: Rect, system: &MasSystem) {
 
     let disp = system.displacements();
     let static_def = system.static_deflection().abs().max(0.005);
-    let max_disp = disp
-        .iter()
-        .fold(static_def, |acc, x| acc.max(x.abs()));
+    let max_disp = disp.iter().fold(static_def, |acc, x| acc.max(x.abs()));
     let scale = (20.0 / max_disp).clamp(0.0, 2200.0);
     let mut previous_right = wall_x;
     for k in 0..n {
         let d = disp.get(k).copied().unwrap_or(0.0);
         let shift = (d * scale as f64).clamp(-24.0, 24.0) as f32;
         let left = rest_first + k as f32 * (mass_w + gap) + shift;
-        let body = Rect::from_min_size(
-            egui::pos2(left, center_y - 17.0),
-            Vec2::new(mass_w, 34.0),
-        );
+        let body = Rect::from_min_size(egui::pos2(left, center_y - 17.0), Vec2::new(mass_w, 34.0));
         spring(painter, previous_right, body.left(), center_y);
         let fill = if k == system.output_index {
             ACCENT.gamma_multiply(0.22)
@@ -403,7 +478,10 @@ fn scene_mas(painter: &Painter, rect: Rect, system: &MasSystem) {
             ACCENT,
         );
         painter.line_segment(
-            [egui::pos2(body.center().x, body.bottom()), egui::pos2(body.center().x, floor)],
+            [
+                egui::pos2(body.center().x, body.bottom()),
+                egui::pos2(body.center().x, floor),
+            ],
             Stroke::new(1.0_f32, BORDER_STRONG),
         );
         previous_right = body.right();
@@ -447,13 +525,7 @@ fn scene_motor(painter: &Painter, rect: Rect, system: &MotorSystem) {
 
     painter.circle_filled(motor_c, 29.0, CARD_ALT);
     painter.circle_stroke(motor_c, 29.0, Stroke::new(1.6_f32, CYAN));
-    painter.text(
-        motor_c,
-        Align2::CENTER_CENTER,
-        "M",
-        semi(16.0),
-        CYAN,
-    );
+    painter.text(motor_c, Align2::CENTER_CENTER, "M", semi(16.0), CYAN);
     painter.text(
         egui::pos2(motor_c.x, motor_c.y - 36.0),
         Align2::CENTER_BOTTOM,
@@ -462,16 +534,25 @@ fn scene_motor(painter: &Painter, rect: Rect, system: &MotorSystem) {
         FAINT,
     );
     painter.line_segment(
-        [egui::pos2(motor_c.x, motor_c.y - 45.0), egui::pos2(motor_c.x + 18.0, motor_c.y - 18.0)],
+        [
+            egui::pos2(motor_c.x, motor_c.y - 45.0),
+            egui::pos2(motor_c.x + 18.0, motor_c.y - 18.0),
+        ],
         Stroke::new(1.3_f32, AMBER.gamma_multiply(0.8)),
     );
     painter.line_segment(
-        [egui::pos2(motor_c.x, motor_c.y + 45.0), egui::pos2(motor_c.x + 18.0, motor_c.y + 18.0)],
+        [
+            egui::pos2(motor_c.x, motor_c.y + 45.0),
+            egui::pos2(motor_c.x + 18.0, motor_c.y + 18.0),
+        ],
         Stroke::new(1.3_f32, TEXT_SOFT),
     );
 
     painter.line_segment(
-        [egui::pos2(motor_c.x + 29.0, cy), egui::pos2(wheel_c.x - wheel_r, cy)],
+        [
+            egui::pos2(motor_c.x + 29.0, cy),
+            egui::pos2(wheel_c.x - wheel_r, cy),
+        ],
         Stroke::new(3.0_f32, BORDER_STRONG),
     );
     let angle = system.theta_load() as f32;
@@ -482,10 +563,7 @@ fn scene_motor(painter: &Painter, rect: Rect, system: &MotorSystem) {
         let a = angle + k as f32 * TAU / 6.0;
         painter.line_segment(
             [
-                egui::pos2(
-                    wheel_c.x + a.cos() * 5.0,
-                    wheel_c.y + a.sin() * 5.0,
-                ),
+                egui::pos2(wheel_c.x + a.cos() * 5.0, wheel_c.y + a.sin() * 5.0),
                 egui::pos2(
                     wheel_c.x + a.cos() * (wheel_r - 3.0),
                     wheel_c.y + a.sin() * (wheel_r - 3.0),
@@ -556,7 +634,10 @@ fn scene_fluid(painter: &Painter, rect: Rect, system: &FluidSystem, lab: Lab) {
         FontId::new(7.8, egui::FontFamily::Monospace),
         color,
     );
-    painter.line_segment([egui::pos2(source.x + 15.0, cy), egui::pos2(start, cy)], wire);
+    painter.line_segment(
+        [egui::pos2(source.x + 15.0, cy), egui::pos2(start, cy)],
+        wire,
+    );
 
     let mut x = start;
     for k in 0..stages {
@@ -565,10 +646,7 @@ fn scene_fluid(painter: &Painter, rect: Rect, system: &FluidSystem, lab: Lab) {
         resistor(painter, x, x + rw, cy, color);
         x += rw;
         // Acumulador.
-        let tank = Rect::from_min_size(
-            egui::pos2(x + 8.0, cy - 17.0),
-            Vec2::new(13.0, 30.0),
-        );
+        let tank = Rect::from_min_size(egui::pos2(x + 8.0, cy - 17.0), Vec2::new(13.0, 30.0));
         painter.line_segment([egui::pos2(x, cy), egui::pos2(tank.left(), cy)], wire);
         painter.rect_filled(tank, CornerRadius::same(2), color.gamma_multiply(0.08));
         painter.rect_stroke(
@@ -604,15 +682,18 @@ fn scene_fluid(painter: &Painter, rect: Rect, system: &FluidSystem, lab: Lab) {
 
     // Salida y manómetro.
     let gauge_c = egui::pos2(right - 16.0, cy);
-    painter.line_segment([egui::pos2(x - stage_w + 20.0, cy), egui::pos2(gauge_c.x - 14.0, cy)], wire);
+    painter.line_segment(
+        [
+            egui::pos2(x - stage_w + 20.0, cy),
+            egui::pos2(gauge_c.x - 14.0, cy),
+        ],
+        wire,
+    );
     painter.circle_filled(gauge_c, 14.0, CARD_ALT);
     painter.circle_stroke(gauge_c, 14.0, Stroke::new(1.4_f32, color));
     let supply = system.drive.amplitude.abs().max(1e-9);
     let ratio = (system.output() / supply).clamp(0.0, 1.0) as f32;
-    let needle = gauge_c + Vec2::new(
-        (ratio * 1.6 - 0.8) * 9.0,
-        -(1.0 - ratio) * 8.0 - 2.0,
-    );
+    let needle = gauge_c + Vec2::new((ratio * 1.6 - 0.8) * 9.0, -(1.0 - ratio) * 8.0 - 2.0);
     painter.line_segment([gauge_c, needle], Stroke::new(1.6_f32, AMBER));
     painter.text(
         egui::pos2(gauge_c.x, gauge_c.y + 18.0),

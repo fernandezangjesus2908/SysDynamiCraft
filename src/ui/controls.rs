@@ -201,7 +201,7 @@ fn control_editor(ui: &mut Ui, control: &mut ControlConfig, accent: Color32) {
                 );
                 ui.checkbox(
                     &mut control.anti_windup,
-                    "Anti-windup condicional al saturar",
+                    crate::i18n::t("Anti-windup condicional al saturar"),
                 );
             }
             ControlMode::LeadLag => {
@@ -288,7 +288,10 @@ fn control_editor(ui: &mut Ui, control: &mut ControlConfig, accent: Color32) {
                 .color(FAINT),
             );
             ui.add_space(1.0);
-            ui.checkbox(&mut control.saturation, "Saturar esfuerzo de control");
+            ui.checkbox(
+                &mut control.saturation,
+                crate::i18n::t("Saturar esfuerzo de control"),
+            );
             if control.saturation {
                 param_slider(
                     ui,
@@ -445,7 +448,10 @@ fn controls_rlc(ui: &mut Ui, system: &mut RlcSystem, show_palette: bool) {
             }
         }
         ui.add_space(4.0);
-        ui.checkbox(&mut system.load_enabled, "Carga resistiva en la salida");
+        ui.checkbox(
+            &mut system.load_enabled,
+            crate::i18n::t("Carga resistiva en la salida"),
+        );
         if system.load_enabled {
             param_slider(
                 ui,
@@ -1090,7 +1096,10 @@ fn controls_fluid(ui: &mut Ui, system: &mut FluidSystem, show_palette: bool) {
             }
         }
         ui.add_space(4.0);
-        ui.checkbox(&mut system.load_enabled, "Fuga / carga en la salida");
+        ui.checkbox(
+            &mut system.load_enabled,
+            crate::i18n::t("Fuga / carga en la salida"),
+        );
         if system.load_enabled {
             let mut r_load = system.r_load * 1.0e-8;
             if param_slider(
@@ -1351,7 +1360,7 @@ fn pneumatic_accessories(ui: &mut Ui, system: &mut FluidSystem, accent: Color32)
 
 fn preset_button(ui: &mut Ui, text: &str, color: Color32) -> egui::Response {
     ui.add(
-        Button::new(RichText::new(text).size(9.4).color(color))
+        Button::new(RichText::new(crate::i18n::t(text)).size(9.4).color(color))
             .fill(color.gamma_multiply(0.07))
             .stroke(Stroke::new(1.0_f32, color.gamma_multiply(0.28)))
             .corner_radius(6)

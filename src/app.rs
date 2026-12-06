@@ -10,6 +10,7 @@ use eframe::egui::{
 use crate::analysis::Analysis;
 use crate::control::{ClosedLoopAnalysis, ControlConfig, ControlMode};
 use crate::export::{self, ExportKind};
+use crate::i18n::{self, Lang};
 use crate::systems::fluid::{FluidKind, FluidSystem};
 use crate::systems::mas::MasSystem;
 use crate::systems::motor::MotorSystem;
@@ -147,6 +148,7 @@ pub struct SysDynamicsApp {
     scope_settings: ScopeSettings,
     open_shadow: Option<ScopeShadow>,
     sensor: SensorConfig,
+    lang: Lang,
 }
 
 impl SysDynamicsApp {
@@ -190,6 +192,7 @@ impl SysDynamicsApp {
             scope_settings: ScopeSettings::default(),
             open_shadow: None,
             sensor: SensorConfig::default_for(lab),
+            lang: Lang::default(),
         }
     }
 
@@ -216,9 +219,9 @@ impl SysDynamicsApp {
                                         .color(TEXT),
                                 );
                                 ui.label(
-                                    RichText::new(
+                                    RichText::new(i18n::t(
                                         "LABORATORIO INTERACTIVO DE SISTEMAS DINÁMICOS",
-                                    )
+                                    ))
                                     .font(semi(9.0))
                                     .color(MUTED)
                                     .extra_letter_spacing(1.4),
@@ -232,19 +235,40 @@ impl SysDynamicsApp {
                                     ACCENT_DEEP,
                                 );
                                 badge(ui, "RUST · EGUI", CYAN, CYAN_DEEP);
-                                badge(ui, "5 LABORATORIOS", VIOLET, VIOLET_DEEP);
+                                badge(ui, i18n::t("5 LABORATORIOS"), VIOLET, VIOLET_DEEP);
+                                let mut lang = self.lang;
+                                egui::ComboBox::from_id_salt("launcher-language")
+                                    .width(46.0)
+                                    .selected_text(
+                                        RichText::new(lang.code())
+                                            .font(semi(9.0))
+                                            .color(ACCENT),
+                                    )
+                                    .show_ui(ui, |ui| {
+                                        for option in Lang::ALL {
+                                            ui.selectable_value(
+                                                &mut lang,
+                                                option,
+                                                option.name(),
+                                            );
+                                        }
+                                    });
+                                if lang != self.lang {
+                                    self.lang = lang;
+                                    i18n::set_lang(lang);
+                                }
                             });
                         });
                         ui.add_space(18.0);
                         ui.label(
-                            RichText::new("Elige el tipo de sistema")
+                            RichText::new(i18n::t("Elige el tipo de sistema"))
                                 .font(semi(20.0))
                                 .color(TEXT),
                         );
                         ui.label(
-                            RichText::new(
+                            RichText::new(i18n::t(
                                 "Cada laboratorio simula un modelo físico, calcula su función de transferencia y permite construir el sistema arrastrando componentes sobre el lienzo.",
-                            )
+                            ))
                             .size(11.2)
                             .color(MUTED),
                         );
@@ -281,24 +305,24 @@ impl SysDynamicsApp {
                                 ui.set_width(ui.available_width());
                                 ui.horizontal(|ui| {
                                     ui.label(
-                                        RichText::new("CÓMO EMPEZAR")
+                                        RichText::new(i18n::t("CÓMO EMPEZAR"))
                                             .font(semi(9.4))
                                             .color(ACCENT)
                                             .extra_letter_spacing(1.0),
                                     );
                                     ui.label(
-                                        RichText::new(
+                                        RichText::new(i18n::t(
                                             "1. Elige un sistema · 2. Arrastra un componente al lienzo · 3. Ajusta la excitación y los parámetros · 4. Revisa el análisis dinámico",
-                                        )
+                                        ))
                                         .size(10.3)
                                         .color(TEXT_SOFT),
                                     );
                                 });
                                 ui.add_space(3.0);
                                 ui.label(
-                                    RichText::new(
+                                    RichText::new(i18n::t(
                                         "Atajos: 1–5 abren un laboratorio · H vuelve al inicio · Espacio pausa · R reinicia. También puedes abrir directamente con --lab rlc|mas|motor|neumatico|hidraulico.",
-                                    )
+                                    ))
                                     .size(9.2)
                                     .color(FAINT),
                                 );
@@ -763,13 +787,38 @@ impl SysDynamicsApp {
                         }
                         ui.add_space(2.0);
                     }
+
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let mut lang = self.lang;
+                        egui::ComboBox::from_id_salt("language")
+                            .width(46.0)
+                            .selected_text(
+                                RichText::new(lang.code())
+                                    .font(semi(9.0))
+                                    .color(ACCENT),
+                            )
+                            .show_ui(ui, |ui| {
+                                for option in Lang::ALL {
+                                    ui.selectable_value(&mut lang, option, option.name());
+                                }
+                            });
+                        if lang != self.lang {
+                            self.lang = lang;
+                            i18n::set_lang(lang);
+                        }
+                        ui.label(
+                            RichText::new(i18n::t("IDIOMA"))
+                                .font(semi(7.2))
+                                .color(FAINT),
+                        );
+                    });
                 });
 
                 ui.add_space(7.0);
                 ui.horizontal(|ui| {
                     if self.global_view == GlobalView::Systems {
                         ui.label(
-                            RichText::new("LABORATORIO")
+                            RichText::new(i18n::t("LABORATORIO"))
                                 .font(semi(8.0))
                                 .color(FAINT)
                                 .extra_letter_spacing(0.9),
@@ -794,13 +843,18 @@ impl SysDynamicsApp {
                             GlobalView::Systems => ("Sistemas dinámicos", ACCENT),
                         };
                         ui.label(
-                            RichText::new("VISTA")
+                            RichText::new(i18n::t("VISTA"))
                                 .font(semi(8.0))
                                 .color(FAINT)
                                 .extra_letter_spacing(0.9),
                         );
                         ui.add_space(3.0);
-                        badge(ui, view_name, view_color, view_color.gamma_multiply(0.08));
+                        badge(
+                            ui,
+                            i18n::t(view_name),
+                            view_color,
+                            view_color.gamma_multiply(0.08),
+                        );
                         ui.add_space(8.0);
                         ui.label(
                             RichText::new(format!(
@@ -814,7 +868,7 @@ impl SysDynamicsApp {
                     }
 
                     let remaining = ui.available_width();
-                    let right_width = 404.0;
+                    let right_width = 386.0;
                     if remaining > right_width {
                         ui.add_space(remaining - right_width);
                     }
@@ -828,7 +882,7 @@ impl SysDynamicsApp {
                         self.reset_active();
                     }
                     ui.add_space(4.0);
-                    ui.label(RichText::new("VEL.").font(semi(7.2)).color(FAINT));
+                    ui.label(RichText::new(i18n::t("VEL.")).font(semi(7.2)).color(FAINT));
                     egui::ComboBox::from_id_salt("speed")
                         .width(54.0)
                         .selected_text(
@@ -887,8 +941,9 @@ impl SysDynamicsApp {
         let mut new_order = order;
 
         egui::SidePanel::left("controls-panel")
-            .exact_width(292.0)
-            .resizable(false)
+            .default_width(292.0)
+            .width_range(220.0..=560.0)
+            .resizable(true)
             .frame(
                 Frame::new()
                     .fill(PANEL)
@@ -920,7 +975,7 @@ impl SysDynamicsApp {
                                 };
                                 badge(
                                     ui,
-                                    status_text,
+                                    i18n::t(status_text),
                                     status_color,
                                     status_color.gamma_multiply(0.08),
                                 );
@@ -1018,8 +1073,9 @@ impl SysDynamicsApp {
             .filter(|cache| cache.lab == lab)
             .and_then(|cache| cache.data.as_ref());
         let action = egui::SidePanel::right("analysis-panel")
-            .exact_width(456.0)
-            .resizable(false)
+            .default_width(456.0)
+            .width_range(320.0..=760.0)
+            .resizable(true)
             .frame(
                 Frame::new()
                     .fill(PANEL)
@@ -1225,7 +1281,9 @@ impl SysDynamicsApp {
         egui::CentralPanel::default()
             .frame(Frame::new().fill(BG).inner_margin(Margin::same(12)))
             .show(ctx, |ui| {
-                let mini_h = 168.0_f32.min((ui.available_height() * 0.30).max(132.0));
+                // La miniatura es solo contexto: los osciloscopios son los
+                // protagonistas de esta vista y se llevan el resto del alto.
+                let mini_h = 104.0_f32.min((ui.available_height() * 0.20).max(88.0));
                 match lab {
                     Lab::Rlc => {
                         mini::draw_rlc(ui, mini_h, rlc, playing, pulse);
@@ -1289,12 +1347,28 @@ impl SysDynamicsApp {
             .as_ref()
             .filter(|cache| cache.lab == lab)
             .and_then(|cache| cache.data.as_ref());
+        let waveform = match lab {
+            Lab::Rlc => self.rlc.drive.waveform,
+            Lab::Mas => self.mas.drive.waveform,
+            Lab::Motor => self.motor.drive.waveform,
+            Lab::Pneumatic => self.pneumatic.drive.waveform,
+            Lab::Hydraulic => self.hydraulic.drive.waveform,
+        };
+        let trace = match lab {
+            Lab::Rlc => &self.rlc.sim.trace,
+            Lab::Mas => &self.mas.sim.trace,
+            Lab::Motor => &self.motor.sim.trace,
+            Lab::Pneumatic => &self.pneumatic.sim.trace,
+            Lab::Hydraulic => &self.hydraulic.sim.trace,
+        };
         let sensor = &mut self.sensor;
 
         egui::CentralPanel::default()
             .frame(Frame::new().fill(BG).inner_margin(Margin::same(14)))
             .show(ctx, |ui| {
-                block_diagram::draw_tab(ui, lab, analysis, control, closed, sensor);
+                block_diagram::draw_tab(
+                    ui, lab, analysis, control, closed, sensor, waveform, trace,
+                );
             });
     }
 
@@ -1311,6 +1385,7 @@ impl SysDynamicsApp {
 
 impl eframe::App for SysDynamicsApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        i18n::set_lang(self.lang);
         let now = Instant::now();
         let wall_dt = (now - self.last_tick).as_secs_f64().clamp(0.0, 0.08);
         self.last_tick = now;
@@ -1408,7 +1483,7 @@ fn home_button(ui: &mut Ui) -> egui::Response {
     if hovered {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    response.on_hover_text("Volver al menú de inicio (H)")
+    response.on_hover_text(i18n::t("Volver al menú de inicio (H)"))
 }
 
 fn launcher_card(ui: &mut Ui, lab: Lab, width: f32) -> egui::Response {
@@ -1479,8 +1554,8 @@ fn launcher_card(ui: &mut Ui, lab: Lab, width: f32) -> egui::Response {
             ),
             color,
         ),
-        ("DRAG & DROP".to_string(), CYAN),
-        ("ANÁLISIS".to_string(), VIOLET),
+        (i18n::t("DRAG & DROP").to_string(), CYAN),
+        (i18n::t("ANÁLISIS").to_string(), VIOLET),
     ] {
         let galley = ui.painter().layout_no_wrap(text, semi(8.2), c);
         let r = Rect::from_min_size(
@@ -1495,7 +1570,7 @@ fn launcher_card(ui: &mut Ui, lab: Lab, width: f32) -> egui::Response {
     ui.painter().text(
         rect.right_bottom() - Vec2::new(17.0, 21.0),
         Align2::RIGHT_BOTTOM,
-        "ABRIR  →",
+        i18n::t("ABRIR  →"),
         semi(10.0),
         if hovered { color } else { FAINT },
     );
@@ -1650,6 +1725,7 @@ fn lab_color(lab: Lab) -> Color32 {
 }
 
 fn global_tab(ui: &mut Ui, label: &str, active: bool, color: Color32) -> egui::Response {
+    let label = i18n::t(label);
     let galley = ui.painter().layout_no_wrap(
         label.to_string(),
         semi(10.4),
@@ -1685,7 +1761,10 @@ fn global_tab(ui: &mut Ui, label: &str, active: bool, color: Color32) -> egui::R
         if active { color } else { FAINT },
     );
     ui.painter().galley(
-        egui::pos2(rect.left() + 23.0, rect.center().y - galley.size().y * 0.5 - 1.0),
+        egui::pos2(
+            rect.left() + 23.0,
+            rect.center().y - galley.size().y * 0.5 - 1.0,
+        ),
         galley,
         if active { TEXT } else { MUTED },
     );
@@ -1698,7 +1777,7 @@ fn global_tab(ui: &mut Ui, label: &str, active: bool, color: Color32) -> egui::R
 fn lab_tab(ui: &mut Ui, lab: Lab, current: Lab, key: &str) -> egui::Response {
     let active = lab == current;
     let color = lab_color(lab);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(108.0, 36.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(96.0, 36.0), Sense::click());
     let hovered = response.hovered();
     if active {
         ui.painter()
@@ -1742,7 +1821,7 @@ fn lab_tab(ui: &mut Ui, lab: Lab, current: Lab, key: &str) -> egui::Response {
 
 fn live_badge(ui: &mut Ui, playing: bool, pulse: f32) {
     let color = if playing { GREEN } else { MUTED };
-    let text = if playing { "EN VIVO" } else { "EN PAUSA" };
+    let text = i18n::t(if playing { "EN VIVO" } else { "EN PAUSA" });
     Frame::new()
         .fill(color.gamma_multiply(0.07))
         .corner_radius(20)
@@ -1953,13 +2032,16 @@ fn draw_scope_card(
         let row1_h = 26.0;
         let mut child = ui.new_child(
             UiBuilder::new()
-                .max_rect(Rect::from_min_size(inner.min, Vec2::new(inner.width(), row1_h)))
+                .max_rect(Rect::from_min_size(
+                    inner.min,
+                    Vec2::new(inner.width(), row1_h),
+                ))
                 .id_salt("scope-header")
                 .layout(Layout::left_to_right(Align::Center)),
         );
         child.spacing_mut().item_spacing.x = 7.0;
         child.label(
-            RichText::new("Monitor en vivo")
+            RichText::new(i18n::t("Monitor en vivo"))
                 .font(semi(12.4))
                 .color(TEXT),
         );
@@ -2064,7 +2146,7 @@ fn draw_scope_card(
 fn toast_overlay(ctx: &egui::Context, text: &str) {
     egui::Area::new(Id::new("model-toast"))
         .order(egui::Order::Foreground)
-        .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 73.0))
+        .anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -14.0))
         .interactable(false)
         .show(ctx, |ui| {
             Frame::new()

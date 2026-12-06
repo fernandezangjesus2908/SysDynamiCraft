@@ -83,19 +83,19 @@ desde cualquier vista.
 ### AppImage (Linux)
 
 ```bash
-chmod +x SysDynamiCraft-0.4.0-x86_64.AppImage
-./SysDynamiCraft-0.4.0-x86_64.AppImage
+chmod +x SysDynamiCraft-0.4.1-x86_64.AppImage
+./SysDynamiCraft-0.4.1-x86_64.AppImage
 ```
 
 También se puede extraer sin FUSE:
 
 ```bash
-./SysDynamiCraft-0.4.0-x86_64.AppImage --appimage-extract-and-run
+./SysDynamiCraft-0.4.1-x86_64.AppImage --appimage-extract-and-run
 ```
 
 ### Windows
 
-Descarga `SysDynamiCraft-0.4.0-windows-x86_64.exe` desde la sección de
+Descarga `SysDynamiCraft-0.4.1-windows-x86_64.exe` desde la sección de
 releases y ejecútalo. Es un binario único; no requiere instalar Rust ni Visual
 Studio.
 

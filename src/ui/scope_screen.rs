@@ -11,6 +11,7 @@ use eframe::egui::{
 };
 
 use crate::control::{ControlConfig, ControlMode};
+use crate::i18n::t;
 use crate::systems::{Lab, Trace};
 use crate::theme::*;
 use crate::ui::plotting::{self, LargeScopeStyle};
@@ -72,14 +73,14 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.label(
-                RichText::new("Osciloscopio y control")
+                RichText::new(t("Osciloscopio y control"))
                     .font(semi(17.0))
                     .color(TEXT),
             );
             ui.label(
-                RichText::new(
+                RichText::new(t(
                     "Lazo abierto y lazo de control ejecutándose a la vez sobre la misma planta y la misma excitación.",
-                )
+                ))
                 .size(9.8)
                 .color(MUTED),
             );
@@ -87,11 +88,11 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if toggle_chip(
                 ui,
-                if settings.layout == ScopeLayout::SideBySide {
+                t(if settings.layout == ScopeLayout::SideBySide {
                     "Lado a lado"
                 } else {
                     "Apilado"
-                },
+                }),
                 true,
                 CYAN,
             )
@@ -102,19 +103,19 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
                     ScopeLayout::Stacked => ScopeLayout::SideBySide,
                 };
             }
-            ui.label(RichText::new("DISTRIBUCIÓN").font(semi(8.2)).color(FAINT));
+            ui.label(RichText::new(t("DISTRIBUCIÓN")).font(semi(8.2)).color(FAINT));
         });
     });
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("VENTANA").font(semi(8.2)).color(FAINT));
+        ui.label(RichText::new(t("VENTANA")).font(semi(8.2)).color(FAINT));
         for (label, value) in [("4 s", 4.0), ("8 s", 8.0), ("16 s", 16.0)] {
             let active = (*time_window - value).abs() < 0.1;
-            let b = Button::new(
-                RichText::new(label)
-                    .font(mono(8.4))
-                    .color(if active { BG_DEEP } else { MUTED }),
-            )
+            let b = Button::new(RichText::new(label).font(mono(8.4)).color(if active {
+                BG_DEEP
+            } else {
+                MUTED
+            }))
             .fill(if active { ACCENT } else { CARD_ALT })
             .stroke(Stroke::new(1.0_f32, if active { ACCENT } else { BORDER }))
             .corner_radius(5)
@@ -124,17 +125,17 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
             }
         }
         ui.add_space(5.0);
-        if toggle_chip(ui, "Salida", settings.show_output, ACCENT).clicked() {
+        if toggle_chip(ui, t("Salida"), settings.show_output, ACCENT).clicked() {
             settings.show_output = !settings.show_output;
         }
-        if toggle_chip(ui, "Entrada / referencia", *show_reference, AMBER).clicked() {
+        if toggle_chip(ui, t("Entrada / referencia"), *show_reference, AMBER).clicked() {
             *show_reference = !*show_reference;
         }
-        if toggle_chip(ui, "Esfuerzo", settings.show_effort, CORAL).clicked() {
+        if toggle_chip(ui, t("Esfuerzo"), settings.show_effort, CORAL).clicked() {
             settings.show_effort = !settings.show_effort;
         }
         ui.label(
-            RichText::new("· la configuración es un espejo de Sistemas dinámicos")
+            RichText::new(t("· la configuración es un espejo de Sistemas dinámicos"))
                 .size(8.8)
                 .color(FAINT),
         );
@@ -142,19 +143,14 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
     ui.add_space(7.0);
 
     let width = ui.available_width();
-    let height = ui.available_height();    let gap = 10.0;
+    let height = ui.available_height();
+    let gap = 10.0;
     let side_by_side =
         settings.layout == ScopeLayout::SideBySide && width >= 780.0 && height < width * 0.82;
     let open_card = if side_by_side {
-        Rect::from_min_size(
-            ui.cursor().min,
-            Vec2::new((width - gap) * 0.5, height),
-        )
+        Rect::from_min_size(ui.cursor().min, Vec2::new((width - gap) * 0.5, height))
     } else {
-        Rect::from_min_size(
-            ui.cursor().min,
-            Vec2::new(width, (height - gap) * 0.5),
-        )
+        Rect::from_min_size(ui.cursor().min, Vec2::new(width, (height - gap) * 0.5))
     };
     let control_card = if side_by_side {
         Rect::from_min_size(
@@ -184,14 +180,14 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
         show_reference: *show_reference,
         show_output: settings.show_output,
         show_effort: false,
-        reference_name: "Entrada",
+        reference_name: t("Entrada"),
     };
     draw_scope_card(
         ui,
         open_card,
-        "Lazo abierto",
-        "Planta excitada directamente · réplica espejo en tiempo real",
-        "ABIERTO",
+        t("Lazo abierto"),
+        t("Planta excitada directamente · réplica espejo en tiempo real"),
+        t("ABIERTO"),
         ACCENT,
         open_trace,
         &open_style,
@@ -208,34 +204,39 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
         show_reference: *show_reference,
         show_output: settings.show_output,
         show_effort: settings.show_effort && closed_loop,
-        reference_name: if closed_loop { "Referencia" } else { "Excitación" },
+        reference_name: t(if closed_loop {
+            "Referencia"
+        } else {
+            "Excitación"
+        }),
     };
     let subtitle = if closed_loop {
         format!(
-            "{} · lazo cerrado con realimentación unitaria",
-            control.mode.label()
+            "{} · {}",
+            control.mode.label(),
+            t("lazo cerrado con realimentación unitaria")
         )
     } else if control.mode == ControlMode::Off {
-        "Sin controlador: la planta sigue la excitación".to_string()
+        t("Sin controlador: la planta sigue la excitación").to_string()
     } else {
-        "Lazo de control".to_string()
+        t("Lazo de control").to_string()
     };
     let note = if closed_loop {
         None
     } else {
-        Some(
+        Some(t(
             "El controlador está en lazo abierto. Activa PID o adelanto/atraso para ver el esfuerzo de control y cerrar el lazo.",
-        )
+        ))
     };
     if draw_scope_card(
         ui,
         control_card,
-        "Lazo de control",
+        t("Lazo de control"),
         &subtitle,
         if closed_loop {
             control.mode.short()
         } else {
-            "SIN CONTROL"
+            t("SIN CONTROL")
         },
         if closed_loop { AMBER } else { MUTED },
         control_trace,
@@ -292,7 +293,11 @@ fn draw_scope_card(
     ui.painter().text(
         egui::pos2(inner.right() - 4.0, inner.top() + 2.0),
         Align2::RIGHT_TOP,
-        if playing { "● EN VIVO" } else { "● EN PAUSA" },
+        t(if playing {
+            "● EN VIVO"
+        } else {
+            "● EN PAUSA"
+        }),
         semi(8.6),
         badge_color,
     );
@@ -320,7 +325,8 @@ fn draw_scope_card(
         } else {
             ACCENT_DEEP
         };
-        ui.painter().rect_filled(button_rect, CornerRadius::same(6), fill);
+        ui.painter()
+            .rect_filled(button_rect, CornerRadius::same(6), fill);
         ui.painter().rect_stroke(
             button_rect,
             CornerRadius::same(6),
@@ -330,7 +336,7 @@ fn draw_scope_card(
         ui.painter().text(
             button_rect.center(),
             Align2::CENTER_CENTER,
-            "Activar PID",
+            t("Activar PID"),
             semi(8.8),
             if response.hovered() { BG_DEEP } else { ACCENT },
         );
@@ -343,13 +349,13 @@ fn draw_scope_card(
     let legend_y = inner.top() + 46.0;
     let mut x = inner.left();
     if style.show_output {
-        x = legend(ui, x, legend_y, ACCENT, "Salida");
+        x = legend(ui, x, legend_y, ACCENT, t("Salida"));
     }
     if style.show_reference {
         x = legend(ui, x, legend_y, AMBER, style.reference_name);
     }
     if style.show_effort {
-        let _ = legend(ui, x, legend_y, CORAL, "u de control");
+        let _ = legend(ui, x, legend_y, CORAL, t("u de control"));
     }
 
     let bottom_pad = if note.is_some() { 38.0 } else { 12.0 };
@@ -370,7 +376,7 @@ fn draw_scope_card(
         ui.painter().text(
             plot_rect.center(),
             Align2::CENTER_CENTER,
-            "adquiriendo datos…",
+            t("adquiriendo datos…"),
             FontId::new(10.0, egui::FontFamily::Monospace),
             FAINT,
         );
@@ -379,11 +385,14 @@ fn draw_scope_card(
     if let Some(note) = note {
         let note_rect = Rect::from_min_max(
             egui::pos2(inner.left(), inner.bottom() - 32.0),
-            egui::pos2(if allow_enable {
-                button_rect.left() - 8.0
-            } else {
-                inner.right()
-            }, inner.bottom()),
+            egui::pos2(
+                if allow_enable {
+                    button_rect.left() - 8.0
+                } else {
+                    inner.right()
+                },
+                inner.bottom(),
+            ),
         );
         let galley = ui.painter().layout(
             note.to_string(),
@@ -391,25 +400,66 @@ fn draw_scope_card(
             FAINT,
             note_rect.width().max(60.0),
         );
-        ui.painter().galley(
-            note_rect.left_top() + Vec2::new(0.0, 2.0),
-            galley,
-            FAINT,
-        );
+        ui.painter()
+            .galley(note_rect.left_top() + Vec2::new(0.0, 2.0), galley, FAINT);
     }
 
     enable_clicked
 }
 
 fn legend(ui: &mut Ui, x: f32, y: f32, color: Color32, text: &str) -> f32 {
-    ui.painter().circle_filled(egui::pos2(x + 3.0, y), 3.0, color);
+    ui.painter()
+        .circle_filled(egui::pos2(x + 3.0, y), 3.0, color);
     let galley = ui.painter().layout_no_wrap(
         text.to_string(),
         FontId::new(8.6, egui::FontFamily::Monospace),
         color,
     );
-    ui.painter().galley(egui::pos2(x + 10.0, y - 6.0), galley.clone(), color);
+    ui.painter()
+        .galley(egui::pos2(x + 10.0, y - 6.0), galley.clone(), color);
     x + 16.0 + galley.size().x
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scope_workspace_renders_with_empty_traces() {
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::apply_style(&ctx);
+        let open_trace = Trace::default();
+        let control_trace = Trace::default();
+        let control = ControlConfig::default();
+        let mut time_window = 8.0;
+        let mut show_reference = true;
+        let mut settings = ScopeSettings::default();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(Rect::from_min_size(
+            egui::Pos2::ZERO,
+            Vec2::new(1200.0, 700.0),
+        ));
+        let output = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                draw_workspace(
+                    ui,
+                    ScopeWorkspace {
+                        lab: Lab::Rlc,
+                        open_trace: &open_trace,
+                        control_trace: &control_trace,
+                        control: &control,
+                        playing: true,
+                        time_window: &mut time_window,
+                        show_reference: &mut show_reference,
+                        settings: &mut settings,
+                        open_dc_gain: 1.0,
+                    },
+                );
+            });
+        });
+        assert!(!output.shapes.is_empty());
+    }
 }
 
 fn toggle_chip(ui: &mut Ui, text: &str, active: bool, color: Color32) -> egui::Response {

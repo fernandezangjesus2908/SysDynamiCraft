@@ -4,6 +4,41 @@ Todas las versiones relevantes de SysDynamiCraft se documentan aquí. El
 formato sigue, de forma pragmática, [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
+## [0.4.1] — 2026-12-06
+
+### Añadido
+
+- **Selector de idioma** español, inglés, portugués y japonés en la barra
+  superior y en el menú de inicio. El español sigue siendo el idioma de origen
+  y las cadenas sin traducir caen de vuelta a él. Se incorpora la fuente
+  M PLUS 1p (OFL) para cubrir kana y kanji.
+- **Diagrama de bloques interactivo**: los bloques se pueden arrastrar, los
+  puertos de salida se conectan a los de entrada arrastrando, y cada cable se
+  puede borrar con su botón central.
+- **Animación del diagrama**: puntos de señal recorriendo los cables, formas
+  de onda desplazándose en la fuente, barras en el controlador, traza en la
+  planta y dos mini osciloscopios con canal alfa (salida de planta antes de la
+  realimentación y salida del sensor, este último solo si el sensor está
+  conectado).
+- **Edición de P(s)** en el diagrama de bloques: numerador y denominador en
+  potencias descendentes de `s`, con recálculo del lazo cerrado y opción de
+  restablecer la planta original.
+- Paneles laterales de controles y análisis **redimensionables**.
+
+### Cambiado
+
+- En **Osciloscopio y control** la miniatura del sistema ocupa menos altura y
+  los dos osciloscopios ganan el espacio restante.
+- Estética de los bloques del diagrama: sombra, acento de color, glifo,
+  puertos visibles y conexiones ortogonales.
+- Las pestañas de laboratorio son más compactas para que no se recorten en
+  ventanas estrechas.
+
+### Corregido
+
+- El aviso de cambio de modelo ya no se superpone a la fila de pestañas de
+  laboratorio: aparece en la parte inferior de la ventana.
+
 ## [0.4.0] — 2026-12-06
 
 ### Añadido

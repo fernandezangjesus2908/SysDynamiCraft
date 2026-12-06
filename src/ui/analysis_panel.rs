@@ -37,7 +37,7 @@ impl AnalysisTab {
     ];
 
     fn label(self) -> &'static str {
-        match self {
+        crate::i18n::t(match self {
             Self::Model => "Modelo",
             Self::Bode => "Bode",
             Self::Poles => "Polos",
@@ -45,7 +45,7 @@ impl AnalysisTab {
             Self::Discrete => "Discreto",
             Self::Test => "Ensayo",
             Self::Control => "Control",
-        }
+        })
     }
 }
 
@@ -84,7 +84,7 @@ pub fn draw_analysis_panel(
     };
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new("Análisis dinámico")
+            RichText::new(crate::i18n::t("Análisis dinámico"))
                 .font(semi(15.0))
                 .color(TEXT),
         );
@@ -96,7 +96,7 @@ pub fn draw_analysis_panel(
             } else {
                 ("● INESTABLE", CORAL)
             };
-            badge(ui, label, color, color.gamma_multiply(0.08));
+            badge(ui, crate::i18n::t(label), color, color.gamma_multiply(0.08));
         });
     });
     ui.horizontal(|ui| {

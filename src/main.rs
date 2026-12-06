@@ -15,6 +15,7 @@ mod analysis;
 mod app;
 mod control;
 mod export;
+mod i18n;
 mod math;
 mod systems;
 mod theme;

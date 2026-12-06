@@ -31,19 +31,19 @@ impl ControlMode {
     pub const ALL: [Self; 3] = [Self::Off, Self::Pid, Self::LeadLag];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::t(match self {
             Self::Off => "Lazo abierto",
             Self::Pid => "PID",
             Self::LeadLag => "Adelanto/Atraso",
-        }
+        })
     }
 
     pub fn short(self) -> &'static str {
-        match self {
+        crate::i18n::t(match self {
             Self::Off => "ABIERTO",
             Self::Pid => "PID",
             Self::LeadLag => "LEAD/LAG",
-        }
+        })
     }
 }
 
@@ -57,10 +57,10 @@ impl CompensatorKind {
     pub const ALL: [Self; 2] = [Self::Lead, Self::Lag];
 
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::t(match self {
             Self::Lead => "Adelanto",
             Self::Lag => "Atraso",
-        }
+        })
     }
 }
 

@@ -34,37 +34,37 @@ impl Lab {
     ];
 
     pub fn title(self) -> &'static str {
-        match self {
+        crate::i18n::t(match self {
             Self::Rlc => "Circuito RLC",
             Self::Mas => "Masa–resorte",
             Self::Motor => "Motor DC",
             Self::Pneumatic => "Sistema neumático",
             Self::Hydraulic => "Sistema hidráulico",
-        }
+        })
     }
 
     pub fn short(self) -> &'static str {
-        match self {
+        crate::i18n::t(match self {
             Self::Rlc => "RLC",
             Self::Mas => "M.A.S.",
             Self::Motor => "Motor",
             Self::Pneumatic => "Neumático",
             Self::Hydraulic => "Hidráulico",
-        }
+        })
     }
 
     pub fn subtitle(self) -> &'static str {
-        match self {
+        crate::i18n::t(match self {
             Self::Rlc => "Red escalera R–L–C",
             Self::Mas => "Cadena mecánica acoplada",
             Self::Motor => "Armadura + inercia",
             Self::Pneumatic => "Aire comprimido · R–L–C",
             Self::Hydraulic => "Aceite a presión · R–L–C",
-        }
+        })
     }
 
     pub fn description(self) -> &'static str {
-        match self {
+        crate::i18n::t(match self {
             Self::Rlc => {
                 "Circuito pasivo RLC. Añade células L–C y observa cómo crece el orden de la función de transferencia."
             }
@@ -80,7 +80,7 @@ impl Lab {
             Self::Hydraulic => {
                 "Circuito hidráulico con válvula, columna de aceite y acumulador. Un R–L–C fluido de segundo orden."
             }
-        }
+        })
     }
 
     pub fn input_name(self) -> &'static str {
@@ -148,12 +148,12 @@ pub enum Waveform {
 
 impl Waveform {
     pub fn label(self) -> &'static str {
-        match self {
+        crate::i18n::t(match self {
             Self::Step => "Escalón",
             Self::Sine => "Senoidal",
             Self::Square => "Cuadrada",
             Self::Triangle => "Triangular",
-        }
+        })
     }
 
     pub const ALL: [Self; 4] = [Self::Step, Self::Sine, Self::Square, Self::Triangle];
