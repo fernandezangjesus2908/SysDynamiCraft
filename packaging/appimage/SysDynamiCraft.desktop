@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=SysDynamincsCraft
+Name=SysDynamiCraft
 GenericName=Laboratorio de sistemas dinámicos
 Comment=Simula y analiza sistemas dinámicos de segundo orden y de orden superior
-Exec=sysdynamincs-craft %U
-Icon=sysdynamincs
+Exec=sysdynamicraft %U
+Icon=sysdynamicraft
 Terminal=false
 Categories=Education;Science;Engineering;Physics;
 Keywords=control;sistemas;dinámica;RLC;neumática;hidráulica;simulación;
 StartupNotify=true
-StartupWMClass=sysdynamincs-craft
+StartupWMClass=sysdynamicraft

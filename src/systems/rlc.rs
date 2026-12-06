@@ -202,12 +202,18 @@ impl RlcSystem {
     }
 
     pub fn advance(&mut self, h: f64) {
-        let sample = self.sim.integrate(&self.model.analysis.ss, &self.drive, h);
+        let scale = if self.sim.control.is_closed_loop() {
+            self.model.analysis.metrics.dc_gain.unwrap_or(1.0)
+        } else {
+            1.0
+        };
+        let sample = self
+            .sim
+            .integrate(&self.model.analysis.ss, &self.drive, h, scale);
         if sample {
-            let input = self.drive.value(self.sim.time);
             let y = self.output();
             let aux = self.aux();
-            self.sim.push_sample(input, y, aux);
+            self.sim.push_sample(y, aux);
         }
     }
 

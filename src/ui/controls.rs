@@ -5,6 +5,7 @@ use eframe::egui::{
     StrokeKind, Ui, Vec2,
 };
 
+use crate::control::{CompensatorKind, ControlConfig, ControlMode};
 use crate::math::fmt_num;
 use crate::systems::fluid::{FluidKind, FluidPreset, FluidSystem};
 use crate::systems::mas::{MasPreset, MasSystem};
@@ -12,7 +13,7 @@ use crate::systems::motor::MotorSystem;
 use crate::systems::rlc::{RlcPreset, RlcSystem};
 use crate::systems::{Drive, Lab, Waveform};
 use crate::theme::*;
-use crate::ui::dragdrop::component_palette;
+use crate::ui::dragdrop::{component_palette, pneumatic_palette};
 
 pub fn draw_controls(
     ui: &mut Ui,
@@ -120,6 +121,193 @@ fn drive_editor(ui: &mut Ui, drive: &mut Drive, lab: Lab) {
                     .size(9.8)
                     .color(FAINT),
             );
+        }
+    });
+}
+
+/// Editor del lazo de control. Se comparte entre los cinco laboratorios.
+fn control_editor(ui: &mut Ui, control: &mut ControlConfig, accent: Color32) {
+    section_card(ui, "Regulación", Some(control.mode.short()), |ui| {
+        ui.horizontal_wrapped(|ui| {
+            for mode in ControlMode::ALL {
+                let selected = control.mode == mode;
+                let button =
+                    Button::new(RichText::new(mode.label()).size(9.6).color(if selected {
+                        BG_DEEP
+                    } else {
+                        MUTED
+                    }))
+                    .fill(if selected { accent } else { CARD_ALT })
+                    .stroke(if selected {
+                        Stroke::NONE
+                    } else {
+                        Stroke::new(1.0_f32, BORDER)
+                    })
+                    .corner_radius(6)
+                    .min_size(Vec2::new(0.0, 24.0));
+                if ui.add(button).clicked() {
+                    control.mode = mode;
+                }
+            }
+        });
+        ui.add_space(4.0);
+        match control.mode {
+            ControlMode::Off => {
+                ui.label(
+                    RichText::new(
+                        "La excitación se aplica directamente a la planta (lazo abierto).",
+                    )
+                    .size(9.4)
+                    .color(FAINT),
+                );
+            }
+            ControlMode::Pid => {
+                param_slider(
+                    ui,
+                    "Ganancia proporcional",
+                    "Kp",
+                    &mut control.kp,
+                    0.0..=50.0,
+                    "",
+                    false,
+                );
+                param_slider(
+                    ui,
+                    "Ganancia integral",
+                    "Ki",
+                    &mut control.ki,
+                    0.0..=50.0,
+                    "1/s",
+                    false,
+                );
+                param_slider(
+                    ui,
+                    "Ganancia derivativa",
+                    "Kd",
+                    &mut control.kd,
+                    0.0..=5.0,
+                    "s",
+                    false,
+                );
+                param_slider(
+                    ui,
+                    "Filtro derivativo",
+                    "τ_d",
+                    &mut control.tau_d,
+                    0.001..=0.2,
+                    "s",
+                    true,
+                );
+                ui.checkbox(
+                    &mut control.anti_windup,
+                    "Anti-windup condicional al saturar",
+                );
+            }
+            ControlMode::LeadLag => {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Compensador").size(10.0).color(MUTED));
+                    for kind in CompensatorKind::ALL {
+                        let selected = control.kind == kind;
+                        let button =
+                            Button::new(RichText::new(kind.label()).size(9.5).color(if selected {
+                                BG_DEEP
+                            } else {
+                                MUTED
+                            }))
+                            .fill(if selected { accent } else { CARD_ALT })
+                            .stroke(Stroke::new(1.0_f32, if selected { accent } else { BORDER }))
+                            .corner_radius(6)
+                            .min_size(Vec2::new(72.0, 23.0));
+                        if ui.add(button).clicked() {
+                            control.kind = kind;
+                        }
+                    }
+                });
+                param_slider(
+                    ui,
+                    "Ganancia",
+                    "K",
+                    &mut control.comp_gain,
+                    0.05..=20.0,
+                    "",
+                    true,
+                );
+                param_slider(
+                    ui,
+                    "Cero",
+                    "z",
+                    &mut control.comp_zero,
+                    0.01..=200.0,
+                    "rad/s",
+                    true,
+                );
+                param_slider(
+                    ui,
+                    "Polo",
+                    "p",
+                    &mut control.comp_pole,
+                    0.01..=200.0,
+                    "rad/s",
+                    true,
+                );
+                let z = control.comp_zero.max(1e-9);
+                let p = control.comp_pole.max(1e-9);
+                let hint = match control.kind {
+                    CompensatorKind::Lead => {
+                        let phase = if p > z {
+                            ((p - z) / (p + z)).clamp(0.0, 1.0).asin().to_degrees()
+                        } else {
+                            0.0
+                        };
+                        format!(
+                            "C(s) = K·(s+z)/(s+p) · adelanta fase si z < p · φmáx ≈ {phase:.0}°"
+                        )
+                    }
+                    CompensatorKind::Lag => {
+                        let phase = if z > p {
+                            ((z - p) / (z + p)).clamp(0.0, 1.0).asin().to_degrees()
+                        } else {
+                            0.0
+                        };
+                        format!(
+                            "C(s) = K·(s+z)/(s+p) · atenúa alta frecuencia si p < z · φmín ≈ −{phase:.0}°"
+                        )
+                    }
+                };
+                ui.label(RichText::new(hint).size(9.0).color(FAINT));
+            }
+        }
+        if control.mode != ControlMode::Off {
+            ui.add_space(2.0);
+            ui.label(
+                RichText::new(
+                    "Referencia en unidades de salida: la excitación se multiplica por la ganancia DC de la planta.",
+                )
+                .size(8.9)
+                .color(FAINT),
+            );
+            ui.add_space(1.0);
+            ui.checkbox(&mut control.saturation, "Saturar esfuerzo de control");
+            if control.saturation {
+                param_slider(
+                    ui,
+                    "Límite inferior",
+                    "u_min",
+                    &mut control.u_min,
+                    -500.0..=500.0,
+                    "",
+                    false,
+                );
+                param_slider(
+                    ui,
+                    "Límite superior",
+                    "u_max",
+                    &mut control.u_max,
+                    -500.0..=500.0,
+                    "",
+                    false,
+                );
+            }
         }
     });
 }
@@ -301,6 +489,9 @@ fn controls_rlc(ui: &mut Ui, system: &mut RlcSystem) {
             .color(FAINT),
         );
     });
+
+    control_editor(ui, &mut system.sim.control, ACCENT);
+    ui.add_space(4.0);
 
     ui.add_space(2.0);
     if ui
@@ -510,6 +701,9 @@ fn controls_mas(ui: &mut Ui, system: &mut MasSystem) {
         );
     });
 
+    control_editor(ui, &mut system.sim.control, AMBER);
+    ui.add_space(4.0);
+
     ui.add_space(2.0);
     if ui
         .add_sized(
@@ -699,6 +893,9 @@ fn controls_motor(ui: &mut Ui, system: &mut MotorSystem) {
             });
     }
 
+    control_editor(ui, &mut system.sim.control, CYAN);
+    ui.add_space(4.0);
+
     ui.add_space(2.0);
     if ui
         .add_sized(
@@ -729,7 +926,16 @@ fn controls_fluid(ui: &mut Ui, system: &mut FluidSystem) {
     } else {
         CORAL
     };
-    component_palette(ui, lab, system.stages.len(), 4);
+    if system.kind == FluidKind::Pneumatic {
+        pneumatic_palette(
+            ui,
+            system.stages.len(),
+            system.nozzle.is_some(),
+            system.bellows.is_some(),
+        );
+    } else {
+        component_palette(ui, lab, system.stages.len(), 4);
+    }
     ui.add_space(4.0);
 
     section_card(
@@ -924,6 +1130,14 @@ fn controls_fluid(ui: &mut Ui, system: &mut FluidSystem) {
         );
     });
 
+    if system.kind == FluidKind::Pneumatic {
+        pneumatic_accessories(ui, system, accent);
+        ui.add_space(4.0);
+    }
+
+    control_editor(ui, &mut system.sim.control, accent);
+    ui.add_space(4.0);
+
     ui.add_space(2.0);
     if ui
         .add_sized(
@@ -942,6 +1156,188 @@ fn controls_fluid(ui: &mut Ui, system: &mut FluidSystem) {
     }
     ui.add_space(2.0);
     ui.label(RichText::new(system.description()).size(9.0).color(FAINT));
+}
+
+fn pneumatic_accessories(ui: &mut Ui, system: &mut FluidSystem, accent: Color32) {
+    let bellows_x = system.bellows_displacement_mm().unwrap_or(0.0);
+    let status = match (system.nozzle.is_some(), system.bellows.is_some()) {
+        (true, true) => "TOBERA + FUELLE",
+        (true, false) => "TOBERA–ALETA",
+        (false, true) => "FUELLE",
+        (false, false) => "SIN ACCESORIOS",
+    };
+    let mut add_nozzle = false;
+    let mut remove_nozzle = false;
+    let mut add_bellows = false;
+    let mut remove_bellows = false;
+    section_card(ui, "Accesorios neumáticos", Some(status), |ui| {
+        if let Some(nozzle) = &mut system.nozzle {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("TOBERA–ALETA").font(semi(8.7)).color(accent));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if tiny_button(ui, "×").clicked() {
+                        remove_nozzle = true;
+                    }
+                });
+            });
+            let mut r_fixed = nozzle.r_fixed_display();
+            if param_slider(
+                ui,
+                "Restrictor fijo",
+                "R_f",
+                &mut r_fixed,
+                0.2..=30.0,
+                "bar·s/L",
+                true,
+            ) {
+                nozzle.set_r_fixed_display(r_fixed);
+            }
+            let mut r_nozzle = nozzle.r_nozzle_display();
+            if param_slider(
+                ui,
+                "Resistencia de tobera",
+                "R_n",
+                &mut r_nozzle,
+                0.2..=30.0,
+                "bar·s/L",
+                true,
+            ) {
+                nozzle.set_r_nozzle_display(r_nozzle);
+            }
+            let mut capacitance = nozzle.capacitance_display();
+            if param_slider(
+                ui,
+                "Capacidad intermedia",
+                "C_n",
+                &mut capacitance,
+                0.05..=30.0,
+                "L/bar",
+                true,
+            ) {
+                nozzle.set_capacitance_display(capacitance);
+            }
+            ui.label(
+                RichText::new(format!(
+                    "Ganancia estática p_n/p_s = R_n/(R_f+R_n) = {:.3} · τ = {:.2} ms",
+                    nozzle.gain(),
+                    nozzle.time_constant() * 1000.0
+                ))
+                .size(9.0)
+                .color(FAINT),
+            );
+        } else {
+            if ui
+                .add_sized(
+                    [ui.available_width(), 25.0],
+                    Button::new(
+                        RichText::new("＋ Añadir tobera–aleta")
+                            .font(semi(10.0))
+                            .color(BG_DEEP),
+                    )
+                    .fill(accent)
+                    .stroke(Stroke::NONE),
+                )
+                .clicked()
+            {
+                add_nozzle = true;
+            }
+        }
+
+        ui.add_space(3.0);
+        if let Some(bellows) = &mut system.bellows {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("FUELLE").font(semi(8.7)).color(accent));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if tiny_button(ui, "×").clicked() {
+                        remove_bellows = true;
+                    }
+                });
+            });
+            let mut area = bellows.area * 1.0e4;
+            if param_slider(
+                ui,
+                "Área efectiva",
+                "A_b",
+                &mut area,
+                1.0..=100.0,
+                "cm²",
+                true,
+            ) {
+                bellows.area = area * 1.0e-4;
+            }
+            param_slider(
+                ui,
+                "Rigidez",
+                "k_b",
+                &mut bellows.stiffness,
+                500.0..=5.0e5,
+                "N/m",
+                true,
+            );
+            param_slider(
+                ui,
+                "Amortiguamiento",
+                "c_b",
+                &mut bellows.damping,
+                0.5..=200.0,
+                "N·s/m",
+                true,
+            );
+            param_slider(
+                ui,
+                "Masa móvil",
+                "m_b",
+                &mut bellows.mass,
+                0.02..=3.0,
+                "kg",
+                true,
+            );
+            ui.label(
+                RichText::new(format!(
+                    "ωₙ = {:.1} rad/s · salida x_b = {} mm",
+                    bellows.natural_frequency(),
+                    fmt_num(bellows_x)
+                ))
+                .size(9.0)
+                .color(FAINT),
+            );
+        } else {
+            if ui
+                .add_sized(
+                    [ui.available_width(), 25.0],
+                    Button::new(
+                        RichText::new("＋ Añadir fuelle")
+                            .font(semi(10.0))
+                            .color(BG_DEEP),
+                    )
+                    .fill(accent)
+                    .stroke(Stroke::NONE),
+                )
+                .clicked()
+            {
+                add_bellows = true;
+            }
+        }
+        ui.label(
+            RichText::new(
+                "La tobera-aleta añade presión intermedia; el fuelle acopla la presión de salida a una masa móvil.",
+            )
+            .size(8.9)
+            .color(FAINT),
+        );
+    });
+    if remove_nozzle {
+        system.remove_nozzle_flapper();
+    }
+    if remove_bellows {
+        system.remove_bellows();
+    }
+    if add_nozzle {
+        system.add_nozzle_flapper();
+    }
+    if add_bellows {
+        system.add_bellows();
+    }
 }
 
 fn preset_button(ui: &mut Ui, text: &str, color: Color32) -> egui::Response {

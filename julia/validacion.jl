@@ -1,7 +1,7 @@
 # Validación independiente en Julia
 #
 # Este archivo no forma parte del binario. Reproduce los modelos lineales de
-# SysDynamincsCraft con LinearAlgebra y comprueba que las ganancias DC, la
+# SysDynamiCraft con LinearAlgebra y comprueba que las ganancias DC, la
 # estabilidad y las frecuencias naturales coinciden con las de Rust.
 #
 # Uso:
@@ -135,7 +135,7 @@ function regimen(r, l, c)
 end
 
 function main()
-    println("SysDynamincsCraft · validación Julia")
+    println("SysDynamiCraft · validación Julia")
     println(repeat("-", 64))
 
     comprobar(rlc_base())

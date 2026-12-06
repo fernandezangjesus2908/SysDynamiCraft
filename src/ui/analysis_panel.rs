@@ -7,8 +7,10 @@ use eframe::egui::{
 };
 
 use crate::analysis::{fmt_complex, Analysis};
+use crate::control::{ClosedLoopAnalysis, ControlConfig, ControlMode};
+use crate::export::ExportKind;
 use crate::math::{fmt_num, fmt_poly, superscript, Poly};
-use crate::systems::Lab;
+use crate::systems::{Lab, Trace};
 use crate::theme::*;
 use crate::ui::plotting;
 
@@ -20,16 +22,18 @@ pub enum AnalysisTab {
     State,
     Discrete,
     Test,
+    Control,
 }
 
 impl AnalysisTab {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Model,
         Self::Bode,
         Self::Poles,
         Self::State,
         Self::Discrete,
         Self::Test,
+        Self::Control,
     ];
 
     fn label(self) -> &'static str {
@@ -40,6 +44,7 @@ impl AnalysisTab {
             Self::State => "Estado",
             Self::Discrete => "Discreto",
             Self::Test => "Ensayo",
+            Self::Control => "Control",
         }
     }
 }
@@ -63,7 +68,20 @@ impl Default for AnalysisView {
     }
 }
 
-pub fn draw_analysis_panel(ui: &mut Ui, lab: Lab, analysis: &Analysis, view: &mut AnalysisView) {
+pub fn draw_analysis_panel(
+    ui: &mut Ui,
+    lab: Lab,
+    analysis: &Analysis,
+    view: &mut AnalysisView,
+    control: &ControlConfig,
+    closed: Option<&ClosedLoopAnalysis>,
+    trace: &Trace,
+) -> Option<ExportKind> {
+    let shown = if view.tab == AnalysisTab::Control {
+        closed.map(|c| &c.analysis).unwrap_or(analysis)
+    } else {
+        analysis
+    };
     ui.horizontal(|ui| {
         ui.label(
             RichText::new("Análisis dinámico")
@@ -71,9 +89,9 @@ pub fn draw_analysis_panel(ui: &mut Ui, lab: Lab, analysis: &Analysis, view: &mu
                 .color(TEXT),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let (label, color) = if analysis.metrics.stable {
+            let (label, color) = if shown.metrics.stable {
                 ("● ESTABLE", GREEN)
-            } else if analysis.metrics.marginal {
+            } else if shown.metrics.marginal {
                 ("● MARGINAL", AMBER)
             } else {
                 ("● INESTABLE", CORAL)
@@ -82,21 +100,11 @@ pub fn draw_analysis_panel(ui: &mut Ui, lab: Lab, analysis: &Analysis, view: &mu
         });
     });
     ui.horizontal(|ui| {
-        badge(
-            ui,
-            &format!("ORDEN {}", analysis.order()),
-            VIOLET,
-            VIOLET_DEEP,
-        );
-        badge(
-            ui,
-            &format!("{} ESTADOS", analysis.order()),
-            CYAN,
-            CYAN_DEEP,
-        );
+        badge(ui, &format!("ORDEN {}", shown.order()), VIOLET, VIOLET_DEEP);
+        badge(ui, &format!("{} ESTADOS", shown.order()), CYAN, CYAN_DEEP);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.label(
-                RichText::new(format!("{:.0} µs", analysis.compute_us))
+                RichText::new(format!("{:.0} µs", shown.compute_us))
                     .font(FontId::new(8.6, egui::FontFamily::Monospace))
                     .color(FAINT),
             );
@@ -105,6 +113,7 @@ pub fn draw_analysis_panel(ui: &mut Ui, lab: Lab, analysis: &Analysis, view: &mu
     ui.add_space(2.0);
     draw_tabs(ui, view);
     ui.add_space(5.0);
+    let mut action = None;
     ScrollArea::vertical()
         .id_salt("analysis-scroll")
         .auto_shrink([false, false])
@@ -117,30 +126,47 @@ pub fn draw_analysis_panel(ui: &mut Ui, lab: Lab, analysis: &Analysis, view: &mu
                 AnalysisTab::State => tab_state(ui, analysis),
                 AnalysisTab::Discrete => tab_discrete(ui, analysis, view),
                 AnalysisTab::Test => tab_test(ui, analysis),
+                AnalysisTab::Control => tab_control(
+                    ui,
+                    lab,
+                    analysis,
+                    control,
+                    closed,
+                    trace,
+                    view.show_zeros,
+                    &mut action,
+                ),
             }
             ui.add_space(10.0);
         });
+    action
 }
 
 fn draw_tabs(ui: &mut Ui, view: &mut AnalysisView) {
-    let width = (ui.available_width() - 12.0) / 3.0;
-    for row in 0..2 {
+    let cols = 4;
+    let width = (ui.available_width() - (cols as f32 - 1.0) * 4.0) / cols as f32;
+    let rows = AnalysisTab::ALL.len().div_ceil(cols);
+    for row in 0..rows {
         ui.horizontal(|ui| {
-            for col in 0..3 {
-                let tab = AnalysisTab::ALL[row * 3 + col];
+            for col in 0..cols {
+                let index = row * cols + col;
+                let Some(&tab) = AnalysisTab::ALL.get(index) else {
+                    continue;
+                };
                 let active = view.tab == tab;
-                let button = Button::new(
-                    RichText::new(tab.label())
-                        .font(semi(10.1))
-                        .color(if active { ACCENT } else { MUTED }),
-                )
-                .fill(if active { ACCENT_DEEP } else { CARD_ALT })
-                .stroke(Stroke::new(
-                    1.0_f32,
-                    if active { ACCENT_DARK } else { BORDER },
-                ))
-                .corner_radius(7)
-                .min_size(Vec2::new(width, 27.0));
+                let button =
+                    Button::new(RichText::new(tab.label()).font(semi(9.6)).color(if active {
+                        ACCENT
+                    } else {
+                        MUTED
+                    }))
+                    .fill(if active { ACCENT_DEEP } else { CARD_ALT })
+                    .stroke(Stroke::new(
+                        1.0_f32,
+                        if active { ACCENT_DARK } else { BORDER },
+                    ))
+                    .corner_radius(7)
+                    .min_size(Vec2::new(width, 27.0));
                 if ui.add(button).clicked() {
                     view.tab = tab;
                 }
@@ -681,6 +707,306 @@ fn tab_test(ui: &mut Ui, analysis: &Analysis) {
             );
         }
     });
+}
+
+fn tab_control(
+    ui: &mut Ui,
+    lab: Lab,
+    plant: &Analysis,
+    control: &ControlConfig,
+    closed: Option<&ClosedLoopAnalysis>,
+    trace: &Trace,
+    show_zeros: bool,
+    action: &mut Option<ExportKind>,
+) {
+    if control.mode == ControlMode::Off {
+        card(ui, "Lazo de control", |ui| {
+            ui.label(
+                RichText::new("El sistema está en lazo abierto.")
+                    .size(11.0)
+                    .color(TEXT_SOFT),
+            );
+            ui.label(
+                RichText::new(
+                    "Activa PID o adelanto/atraso en la sección Regulación del panel izquierdo. El lazo cerrado usa realimentación unitaria y referencia expresada en unidades de salida.",
+                )
+                .size(9.4)
+                .color(MUTED),
+            );
+            ui.add_space(3.0);
+            equation_box(
+                ui,
+                &format!(
+                    "P(s) = [ {} ] / [ {} ]",
+                    fmt_poly(&plant.tf.num, "s"),
+                    fmt_poly(&plant.tf.den, "s")
+                ),
+                AMBER,
+            );
+            ui.label(
+                RichText::new(format!(
+                    "Planta: {} → {} · orden {}",
+                    lab.input_name(),
+                    lab.output_name(),
+                    plant.order()
+                ))
+                .size(9.1)
+                .color(FAINT),
+            );
+        });
+    } else if let Some(closed) = closed {
+        card(ui, "Controlador", |ui| {
+            ui.horizontal(|ui| {
+                badge(ui, control.mode.label(), ACCENT, ACCENT_DEEP);
+                ui.label(
+                    RichText::new(format!("T = {:.0} µs", 1.0e6 / 6000.0))
+                        .font(FontId::new(8.6, egui::FontFamily::Monospace))
+                        .color(FAINT),
+                );
+            });
+            ui.add_space(3.0);
+            equation_box(
+                ui,
+                &format!(
+                    "C(s) = [ {} ] / [ {} ]",
+                    fmt_poly(&closed.controller_tf.num, "s"),
+                    fmt_poly(&closed.controller_tf.den, "s")
+                ),
+                ACCENT,
+            );
+            if control.mode == ControlMode::Pid {
+                ui.label(
+                    RichText::new(format!(
+                        "PID con Kp = {}, Ki = {}, Kd = {} · filtro τ_d = {:.1} ms{}",
+                        fmt_num(control.kp),
+                        fmt_num(control.ki),
+                        fmt_num(control.kd),
+                        control.derivative_time_constant() * 1000.0,
+                        if control.anti_windup {
+                            " · anti-windup"
+                        } else {
+                            ""
+                        }
+                    ))
+                    .size(9.0)
+                    .color(MUTED),
+                );
+            } else {
+                ui.label(
+                    RichText::new(format!(
+                        "{} · K = {}, z = {:.2} rad/s, p = {:.2} rad/s",
+                        control.kind.label(),
+                        fmt_num(control.comp_gain),
+                        control.comp_zero,
+                        control.comp_pole
+                    ))
+                    .size(9.0)
+                    .color(MUTED),
+                );
+            }
+            if control.saturation {
+                ui.label(
+                    RichText::new(format!(
+                        "Saturación activa: u ∈ [{}, {}]",
+                        fmt_num(control.u_min),
+                        fmt_num(control.u_max)
+                    ))
+                    .size(9.0)
+                    .color(AMBER),
+                );
+            }
+        });
+
+        ui.add_space(6.0);
+        card(ui, "Lazo abierto y márgenes", |ui| {
+            equation_box(
+                ui,
+                &format!(
+                    "L(s) = C(s)·P(s) = [ {} ] / [ {} ]",
+                    fmt_poly(&closed.loop_tf.num, "s"),
+                    fmt_poly(&closed.loop_tf.den, "s")
+                ),
+                AMBER,
+            );
+            ui.add_space(4.0);
+            let pairs = [
+                (
+                    "Margen de fase",
+                    closed
+                        .phase_margin_deg
+                        .map(|v| format!("{v:.1}°"))
+                        .unwrap_or_else(|| "—".to_string()),
+                    GREEN,
+                ),
+                (
+                    "Margen de ganancia",
+                    closed
+                        .gain_margin_db
+                        .map(|v| format!("{v:.1} dB"))
+                        .unwrap_or_else(|| "—".to_string()),
+                    VIOLET,
+                ),
+            ];
+            metric_grid(ui, &pairs);
+            ui.add_space(3.0);
+            let width = ui.available_width();
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 210.0), Sense::hover());
+            plotting::draw_bode(ui, rect, &closed.loop_bode);
+        });
+
+        ui.add_space(6.0);
+        card(ui, "Lazo cerrado", |ui| {
+            let stable = closed.analysis.metrics.stable;
+            ui.horizontal(|ui| {
+                badge(
+                    ui,
+                    if stable {
+                        "● ESTABLE"
+                    } else {
+                        "● INESTABLE"
+                    },
+                    if stable { GREEN } else { CORAL },
+                    if stable {
+                        GREEN.gamma_multiply(0.08)
+                    } else {
+                        CORAL.gamma_multiply(0.08)
+                    },
+                );
+                ui.label(
+                    RichText::new(format!("orden {}", closed.order()))
+                        .font(FontId::new(8.8, egui::FontFamily::Monospace))
+                        .color(FAINT),
+                );
+            });
+            ui.add_space(3.0);
+            equation_box(
+                ui,
+                &format!(
+                    "T(s) = L/(1+L) = [ {} ] / [ {} ]",
+                    fmt_poly(&closed.closed_tf.num, "s"),
+                    fmt_poly(&closed.closed_tf.den, "s")
+                ),
+                CYAN,
+            );
+            ui.add_space(4.0);
+            let m = &closed.analysis.metrics;
+            let mut pairs: Vec<(&str, String, Color32)> = Vec::new();
+            if let Some(v) = m.overshoot_pct {
+                pairs.push(("Sobreimpulso", format!("{v:.2} %"), CORAL));
+            }
+            if let Some(v) = m.settling_time {
+                pairs.push(("Asentamiento 2%", format!("{v:.3} s"), VIOLET));
+            }
+            if let Some(v) = m.steady_error {
+                pairs.push(("Error de estado", format!("{v:.4}"), MUTED));
+            }
+            if let Some(v) = m.bandwidth_hz {
+                pairs.push(("Ancho de banda", format!("{v:.3} Hz"), CYAN));
+            }
+            if let Some(v) = m.damping {
+                pairs.push(("Amortiguación ζ", format!("{v:.3}"), AMBER));
+            }
+            if let Some(v) = m.natural_freq {
+                pairs.push(("Frecuencia ωₙ", format!("{v:.3} rad/s"), AMBER));
+            }
+            metric_grid(ui, &pairs);
+        });
+
+        ui.add_space(6.0);
+        card(ui, "Polos del lazo cerrado", |ui| {
+            let width = ui.available_width();
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 200.0), Sense::hover());
+            plotting::draw_pole_zero(ui, rect, &closed.analysis, false, show_zeros);
+            let stable = closed.analysis.poles.iter().all(|p| p.re < -1e-8);
+            ui.label(
+                RichText::new(format!(
+                    "{} · {} polos · {} ceros",
+                    if stable {
+                        "Estable en s"
+                    } else {
+                        "Inestable en s"
+                    },
+                    closed.analysis.poles.len(),
+                    closed.analysis.zeros.len()
+                ))
+                .size(9.3)
+                .color(if stable { GREEN } else { CORAL }),
+            );
+        });
+
+        ui.add_space(6.0);
+        card(ui, "Respuesta al escalón del lazo cerrado", |ui| {
+            let width = ui.available_width();
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 185.0), Sense::hover());
+            plotting::draw_step_response(ui, rect, &closed.analysis);
+        });
+    } else {
+        card(ui, "Lazo de control", |ui| {
+            ui.label(
+                RichText::new(
+                    "No se pudo construir la realización del lazo cerrado. Revisa que el controlador y la planta formen una fracción propia y estable.",
+                )
+                .size(9.6)
+                .color(CORAL),
+            );
+        });
+    }
+
+    ui.add_space(6.0);
+    card(ui, "Exportar comportamiento", |ui| {
+        ui.label(
+            RichText::new(format!("Traza actual: {} muestras a 240 Hz.", trace.len()))
+                .size(9.4)
+                .color(MUTED),
+        );
+        ui.add_space(3.0);
+        let width = (ui.available_width() - 6.0) / 2.0;
+        ui.horizontal(|ui| {
+            let csv = Button::new(
+                RichText::new("Exportar CSV")
+                    .font(semi(10.0))
+                    .color(BG_DEEP),
+            )
+            .fill(ACCENT)
+            .stroke(Stroke::NONE)
+            .corner_radius(7)
+            .min_size(Vec2::new(width, 28.0));
+            if ui.add_enabled(!trace.is_empty(), csv).clicked() {
+                *action = Some(ExportKind::Csv);
+            }
+            let julia = Button::new(
+                RichText::new("Exportar Julia")
+                    .font(semi(10.0))
+                    .color(TEXT_SOFT),
+            )
+            .fill(CARD_ALT)
+            .stroke(Stroke::new(1.0_f32, BORDER_STRONG))
+            .corner_radius(7)
+            .min_size(Vec2::new(width, 28.0));
+            if ui.add(julia).clicked() {
+                *action = Some(ExportKind::Julia);
+            }
+        });
+        ui.add_space(3.0);
+        ui.label(
+            RichText::new(
+                "Los archivos se guardan en la carpeta ./exports del directorio de trabajo. El script Julia reproduce la planta, la excitación y el controlador, y escribe su propio CSV.",
+            )
+            .size(8.8)
+            .color(FAINT),
+        );
+    });
+}
+
+fn metric_grid(ui: &mut Ui, pairs: &[(&str, String, Color32)]) {
+    for pair in pairs.chunks(2) {
+        ui.horizontal(|ui| {
+            for (label, value, color) in pair {
+                metric_tile(ui, label, value, *color, (ui.available_width() - 6.0) / 2.0);
+            }
+        });
+        ui.add_space(3.0);
+    }
 }
 
 fn info_chip(ui: &mut Ui, label: &str, value: &str, color: Color32) {

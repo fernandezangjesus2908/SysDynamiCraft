@@ -7,7 +7,7 @@ cd "$ROOT"
 
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
 TARGET="x86_64-pc-windows-msvc"
-OUT="dist/SysDynamincsCraft-${VERSION}-windows-x86_64.exe"
+OUT="dist/SysDynamiCraft-${VERSION}-windows-x86_64.exe"
 mkdir -p dist
 
 if ! rustup target list --installed 2>/dev/null | grep -qx "$TARGET"; then
@@ -33,7 +33,7 @@ EOF
   exit 1
 fi
 
-BIN="target/$TARGET/release/sysdynamincs-craft.exe"
+BIN="target/$TARGET/release/sysdynamicraft.exe"
 if [[ ! -f "$BIN" ]]; then
   echo "No se generó $BIN" >&2
   exit 1

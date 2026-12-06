@@ -8,6 +8,7 @@ use std::f64::consts::PI;
 use std::hash::{Hash, Hasher};
 
 use crate::analysis::Analysis;
+use crate::control::{ControlConfig, ControlOutput, ControllerState};
 use crate::math::{rk4_step, StateSpace};
 
 /// Tiempo de muestreo inicial para la discretización Tustin.
@@ -96,6 +97,15 @@ impl Lab {
             Self::Mas => "x(t)",
             Self::Motor => "ω(t)",
             Self::Pneumatic | Self::Hydraulic => "p_c(t)",
+        }
+    }
+
+    pub fn input_unit(self) -> &'static str {
+        match self {
+            Self::Rlc => "V",
+            Self::Mas => "N",
+            Self::Motor => "V",
+            Self::Pneumatic | Self::Hydraulic => "bar",
         }
     }
 
@@ -205,8 +215,12 @@ impl Drive {
 #[derive(Clone, Debug, Default)]
 pub struct Trace {
     pub t: Vec<f64>,
+    /// Referencia. En lazo abierto coincide con la excitación; en lazo cerrado
+    /// está expresada en unidades de salida (valor deseado).
     pub input: Vec<f64>,
     pub output: Vec<f64>,
+    /// Esfuerzo de control aplicado a la planta.
+    pub effort: Vec<f64>,
     pub aux: Vec<f64>,
 }
 
@@ -215,21 +229,24 @@ impl Trace {
         self.t.clear();
         self.input.clear();
         self.output.clear();
+        self.effort.clear();
         self.aux.clear();
     }
 
-    pub fn push(&mut self, t: f64, input: f64, output: f64, aux: f64) {
+    pub fn push(&mut self, t: f64, input: f64, output: f64, effort: f64, aux: f64) {
         const MAX_POINTS: usize = 9_600; // 40 s a 240 Hz
         if self.t.len() >= MAX_POINTS {
             let drop = self.t.len() - MAX_POINTS + 1;
             self.t.drain(0..drop);
             self.input.drain(0..drop);
             self.output.drain(0..drop);
+            self.effort.drain(0..drop);
             self.aux.drain(0..drop);
         }
         self.t.push(t);
         self.input.push(input);
         self.output.push(output);
+        self.effort.push(effort);
         self.aux.push(aux);
     }
 
@@ -254,6 +271,9 @@ pub struct SimCore {
     pub sample_acc: f64,
     pub visual_angle: f64,
     pub steps: u64,
+    pub control: ControlConfig,
+    pub controller: ControllerState,
+    pub last_control: ControlOutput,
 }
 
 impl SimCore {
@@ -265,6 +285,9 @@ impl SimCore {
             sample_acc: 0.0,
             visual_angle: 0.0,
             steps: 0,
+            control: ControlConfig::default(),
+            controller: ControllerState::default(),
+            last_control: ControlOutput::default(),
         }
     }
 
@@ -275,11 +298,40 @@ impl SimCore {
         self.sample_acc = 0.0;
         self.visual_angle = 0.0;
         self.steps = 0;
+        self.controller.reset();
+        self.last_control = ControlOutput::default();
     }
 
     /// Integra un paso. Devuelve `true` cuando toca muestrear la traza.
-    pub fn integrate(&mut self, ss: &StateSpace, drive: &Drive, h: f64) -> bool {
-        rk4_step(ss, &mut self.x, self.time, h, |tt| drive.value(tt));
+    ///
+    /// `reference_scale` traduce la excitación a unidades de salida cuando el
+    /// lazo está cerrado (normalmente la ganancia DC de la planta). El
+    /// controlador se evalúa una vez por paso y su salida se mantiene constante
+    /// durante el RK4; a 6 kHz el error de esta aproximación es despreciable.
+    pub fn integrate(
+        &mut self,
+        ss: &StateSpace,
+        drive: &Drive,
+        h: f64,
+        reference_scale: f64,
+    ) -> bool {
+        let raw_reference = drive.value(self.time);
+        let reference = if self.control.is_closed_loop() {
+            raw_reference * reference_scale
+        } else {
+            raw_reference
+        };
+        let output = ss.output(&self.x);
+        let action = self
+            .control
+            .evaluate(&mut self.controller, reference, output, h);
+        self.last_control = action;
+        let effort = if action.effort.is_finite() {
+            action.effort
+        } else {
+            0.0
+        };
+        rk4_step(ss, &mut self.x, self.time, h, |_| effort);
         self.time += h;
         self.steps += 1;
         self.sample_acc += h;
@@ -292,8 +344,14 @@ impl SimCore {
         }
     }
 
-    pub fn push_sample(&mut self, input: f64, output: f64, aux: f64) {
-        self.trace.push(self.time, input, output, aux);
+    pub fn push_sample(&mut self, output: f64, aux: f64) {
+        self.trace.push(
+            self.time,
+            self.last_control.reference,
+            output,
+            self.last_control.effort,
+            aux,
+        );
     }
 
     pub fn is_finite(&self) -> bool {

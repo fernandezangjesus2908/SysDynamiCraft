@@ -614,6 +614,68 @@ impl TransferFunction {
         };
         Some(SecondOrder { wn, zeta, gain })
     }
+
+    /// Normaliza la fracción para que el denominador sea mónico.
+    pub fn normalized(&self) -> Self {
+        let lead = self.den.lead();
+        if lead.abs() < 1e-15 {
+            self.clone()
+        } else {
+            Self {
+                num: self.num.scale(1.0 / lead),
+                den: self.den.scale(1.0 / lead),
+            }
+        }
+    }
+
+    /// Realización en forma canónica controlable.
+    ///
+    /// Es la operación inversa de [`StateSpace::transfer`] y permite analizar
+    /// una función de transferencia (por ejemplo, el lazo cerrado de un
+    /// controlador) reutilizando todo el código de simulación y métricas.
+    /// Devuelve `None` si la fracción es impropia o el denominador es nulo.
+    pub fn to_state_space(&self) -> Option<StateSpace> {
+        let tf = self.normalized();
+        let n = tf.den.degree();
+        if n == 0 {
+            // Ganancia estática: se representa con un estado nulo y D = ganancia.
+            let gain =
+                tf.num.c.first().copied().unwrap_or(0.0) / tf.den.c.first().copied().unwrap_or(1.0);
+            return Some(StateSpace::new(
+                Mat::zeros(1, 1),
+                vec![0.0],
+                vec![0.0],
+                gain,
+            ));
+        }
+        if tf.num.degree() > n {
+            return None;
+        }
+        let q = if tf.num.degree() == n {
+            tf.num.lead()
+        } else {
+            0.0
+        };
+        let remainder = if q.abs() > 1e-15 {
+            tf.num.sub(&tf.den.scale(q))
+        } else {
+            tf.num.clone()
+        };
+        let mut c = vec![0.0; n];
+        for i in 0..=remainder.degree().min(n.saturating_sub(1)) {
+            c[i] = remainder.c.get(i).copied().unwrap_or(0.0);
+        }
+        let mut a = Mat::zeros(n, n);
+        for i in 0..n.saturating_sub(1) {
+            a.set(i, i + 1, 1.0);
+        }
+        for j in 0..n {
+            a.set(n - 1, j, -tf.den.c.get(j).copied().unwrap_or(0.0));
+        }
+        let mut b = vec![0.0; n];
+        b[n - 1] = 1.0;
+        Some(StateSpace::new(a, b, c, q))
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -814,5 +876,36 @@ mod tests {
         assert!((tf.den.c[1] - 2.0).abs() < 1e-9);
         assert!((tf.den.c[0] - 1.0).abs() < 1e-9);
         assert!((tf.num.c[0] - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn transfer_round_trip_through_state_space() {
+        let tf = TransferFunction {
+            num: Poly::new(vec![1.0, 0.8]),
+            den: Poly::new(vec![2.0, 3.0, 1.0]),
+        };
+        let ss = tf.to_state_space().expect("realización");
+        let back = ss.transfer();
+        let s = Complex::new(0.37, 1.1);
+        let e0 = tf.eval(s);
+        let e1 = back.eval(s);
+        assert!((e0.re - e1.re).abs() < 1e-9);
+        assert!((e0.im - e1.im).abs() < 1e-9);
+    }
+
+    #[test]
+    fn proper_transfer_with_direct_term_round_trips() {
+        let tf = TransferFunction {
+            num: Poly::new(vec![2.0, 1.0, 3.0]),
+            den: Poly::new(vec![4.0, 5.0, 1.0]),
+        };
+        let ss = tf.to_state_space().expect("realización");
+        assert!((ss.d - 3.0).abs() < 1e-12);
+        let back = ss.transfer();
+        let s = Complex::new(-0.2, 2.0);
+        let e0 = tf.eval(s);
+        let e1 = back.eval(s);
+        assert!((e0.re - e1.re).abs() < 1e-9);
+        assert!((e0.im - e1.im).abs() < 1e-9);
     }
 }

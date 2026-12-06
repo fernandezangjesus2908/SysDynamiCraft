@@ -216,7 +216,14 @@ impl MotorSystem {
 
     pub fn advance(&mut self, h: f64) {
         let omega = self.speed();
-        let sample = self.sim.integrate(&self.model.analysis.ss, &self.drive, h);
+        let scale = if self.sim.control.is_closed_loop() {
+            self.model.analysis.metrics.dc_gain.unwrap_or(1.0)
+        } else {
+            1.0
+        };
+        let sample = self
+            .sim
+            .integrate(&self.model.analysis.ss, &self.drive, h, scale);
         if self.load.is_some() {
             self.sim.visual_angle = self.sim.x.get(2).copied().unwrap_or(0.0);
         } else {
@@ -225,10 +232,9 @@ impl MotorSystem {
             self.sim.visual_angle = wrap_angle(self.sim.visual_angle + omega * h * 0.22);
         }
         if sample {
-            let input = self.drive.value(self.sim.time);
             let y = self.output();
             let aux = self.aux();
-            self.sim.push_sample(input, y, aux);
+            self.sim.push_sample(y, aux);
         }
     }
 

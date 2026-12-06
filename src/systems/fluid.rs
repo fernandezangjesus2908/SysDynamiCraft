@@ -169,6 +169,124 @@ impl FluidStage {
     }
 }
 
+/// Tobera-aleta: divisor de presión neumático de primer orden.
+///
+/// La presión de alimentación entra por un restrictor fijo `R_f` y se escapa
+/// por la tobera `R_n`, cuyo valor depende de la separación de la aleta. El
+/// volumen intermedio aporta la capacidad `C_n`:
+///
+/// ```text
+/// C_n·dp_n/dt = (p_s − p_n)/R_f − p_n/R_n
+/// ```
+///
+/// La ganancia estática es `p_n/p_s = R_n/(R_f + R_n)`.
+#[derive(Clone, Debug)]
+pub struct NozzleFlapper {
+    /// Restrictor fijo [Pa·s/m³].
+    pub r_fixed: f64,
+    /// Resistencia equivalente de la tobera [Pa·s/m³].
+    pub r_nozzle: f64,
+    /// Capacidad del volumen intermedio [m³/Pa].
+    pub capacitance: f64,
+}
+
+impl NozzleFlapper {
+    pub fn new() -> Self {
+        Self {
+            r_fixed: 5.2e5,
+            r_nozzle: 5.2e5,
+            capacitance: 1.8e-8,
+        }
+    }
+
+    pub fn gain(&self) -> f64 {
+        let total = self.r_fixed + self.r_nozzle;
+        if total.abs() < 1e-12 {
+            0.0
+        } else {
+            self.r_nozzle / total
+        }
+    }
+
+    pub fn time_constant(&self) -> f64 {
+        let parallel = self.r_fixed * self.r_nozzle / (self.r_fixed + self.r_nozzle).max(1e-12);
+        self.capacitance * parallel
+    }
+
+    pub fn r_fixed_display(&self) -> f64 {
+        self.r_fixed * 1.0e-8
+    }
+
+    pub fn set_r_fixed_display(&mut self, value: f64) {
+        self.r_fixed = value.max(1e-6) * 1.0e8;
+    }
+
+    pub fn r_nozzle_display(&self) -> f64 {
+        self.r_nozzle * 1.0e-8
+    }
+
+    pub fn set_r_nozzle_display(&mut self, value: f64) {
+        self.r_nozzle = value.max(1e-6) * 1.0e8;
+    }
+
+    pub fn capacitance_display(&self) -> f64 {
+        self.capacitance * 1.0e8
+    }
+
+    pub fn set_capacitance_display(&mut self, value: f64) {
+        self.capacitance = value.max(1e-6) * 1.0e-8;
+    }
+}
+
+impl Default for NozzleFlapper {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Fuelle de salida: capacidad neumática con pared móvil, masa, muelle y
+/// amortiguamiento.
+///
+/// La presión del nodo final ejerce una fuerza `A·p_c` sobre el fuelle y el
+/// caudal consumido por el movimiento es `A·v`. Las ecuaciones son
+///
+/// ```text
+/// m·v' + c·v + k·x = A·p_c
+/// C·p_c' = q_m − p_c/R_L − A·v
+/// ```
+#[derive(Clone, Debug)]
+pub struct Bellows {
+    /// Área efectiva [m²].
+    pub area: f64,
+    /// Rigidez equivalente [N/m].
+    pub stiffness: f64,
+    /// Amortiguamiento mecánico [N·s/m].
+    pub damping: f64,
+    /// Masa móvil [kg].
+    pub mass: f64,
+}
+
+impl Bellows {
+    pub fn new() -> Self {
+        Self {
+            area: 1.2e-3,
+            stiffness: 5.0e4,
+            damping: 18.0,
+            mass: 0.25,
+        }
+    }
+
+    pub fn natural_frequency(&self) -> f64 {
+        (self.stiffness / self.mass.max(1e-9)).sqrt()
+    }
+}
+
+impl Default for Bellows {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct FluidSystem {
     pub kind: FluidKind,
@@ -176,6 +294,10 @@ pub struct FluidSystem {
     pub load_enabled: bool,
     /// Resistencia de carga/fuga [Pa·s/m³].
     pub r_load: f64,
+    /// Tobera-aleta opcional (solo neumática).
+    pub nozzle: Option<NozzleFlapper>,
+    /// Fuelle de salida opcional (solo neumática).
+    pub bellows: Option<Bellows>,
     /// Presión de suministro en bar.
     pub drive: Drive,
     pub sim: SimCore,
@@ -189,6 +311,8 @@ impl FluidSystem {
             stages: vec![kind.default_stage()],
             load_enabled: false,
             r_load: kind.default_load(),
+            nozzle: None,
+            bellows: None,
             drive: kind.default_drive(),
             sim: SimCore::new(2),
             model: CachedAnalysis {
@@ -205,10 +329,56 @@ impl FluidSystem {
 
     pub fn order(&self) -> usize {
         2 * self.stages.len()
+            + usize::from(self.nozzle.is_some())
+            + if self.bellows.is_some() { 2 } else { 0 }
     }
 
     pub fn stage_count(&self) -> usize {
         self.stages.len()
+    }
+
+    pub fn add_nozzle_flapper(&mut self) -> bool {
+        if self.kind != FluidKind::Pneumatic || self.nozzle.is_some() {
+            return false;
+        }
+        self.nozzle = Some(NozzleFlapper::new());
+        self.refresh(DEFAULT_TS, true);
+        true
+    }
+
+    pub fn remove_nozzle_flapper(&mut self) -> bool {
+        if self.nozzle.take().is_none() {
+            return false;
+        }
+        self.refresh(DEFAULT_TS, true);
+        true
+    }
+
+    pub fn add_bellows(&mut self) -> bool {
+        if self.kind != FluidKind::Pneumatic || self.bellows.is_some() {
+            return false;
+        }
+        self.bellows = Some(Bellows::new());
+        self.refresh(DEFAULT_TS, true);
+        true
+    }
+
+    pub fn remove_bellows(&mut self) -> bool {
+        if self.bellows.take().is_none() {
+            return false;
+        }
+        self.refresh(DEFAULT_TS, true);
+        true
+    }
+
+    pub fn nozzle_index(&self) -> Option<usize> {
+        self.nozzle.as_ref().map(|_| 2 * self.stages.len())
+    }
+
+    pub fn bellows_index(&self) -> Option<usize> {
+        self.bellows
+            .as_ref()
+            .map(|_| 2 * self.stages.len() + usize::from(self.nozzle.is_some()))
     }
 
     pub fn add_stage(&mut self) -> bool {
@@ -265,6 +435,17 @@ impl FluidSystem {
         }
         key_bool(&mut h, self.load_enabled);
         key_f64(&mut h, self.r_load);
+        if let Some(nozzle) = &self.nozzle {
+            key_f64(&mut h, nozzle.r_fixed);
+            key_f64(&mut h, nozzle.r_nozzle);
+            key_f64(&mut h, nozzle.capacitance);
+        }
+        if let Some(bellows) = &self.bellows {
+            key_f64(&mut h, bellows.area);
+            key_f64(&mut h, bellows.stiffness);
+            key_f64(&mut h, bellows.damping);
+            key_f64(&mut h, bellows.mass);
+        }
         key_drive(&mut h, &self.drive);
         key_f64(&mut h, ts);
         key_finish(h)
@@ -285,27 +466,42 @@ impl FluidSystem {
 
     pub fn state_space(&self) -> StateSpace {
         let m = self.stages.len();
-        let n = 2 * m;
+        let n = self.order();
         let mut a = Mat::zeros(n, n);
         let mut b = vec![0.0; n];
         let mut c = vec![0.0; n];
+        let nozzle_idx = self.nozzle_index();
+        let bellows_x = self.bellows_index();
+        let bellows_v = bellows_x.map(|i| i + 1);
 
         for k in 0..m {
             let cap = &self.stages[k];
             a.set(k, m + k, 1.0 / cap.c);
             if k + 1 < m {
                 a.set(k, m + k + 1, -1.0 / cap.c);
-            } else if self.load_enabled && self.r_load > 1e-9 {
-                a.set(k, k, -1.0 / (self.r_load * cap.c));
+            } else {
+                if self.load_enabled && self.r_load > 1e-9 {
+                    a.set(k, k, -1.0 / (self.r_load * cap.c));
+                }
+                // El fuelle consume caudal A·v en el nodo de salida.
+                if let (Some(v), Some(bellows)) = (bellows_v, &self.bellows) {
+                    a.add_assign_at(k, v, -bellows.area / cap.c);
+                }
             }
         }
 
-        // q_1: (p_s − p_1 − R_1·q_1)/L_1, con p_s en bar.
+        // q_1: (p_entrada − p_1 − R_1·q_1)/L_1.
         let l0 = self.stages[0].l;
         let r0 = self.stages[0].r;
         a.set(m, 0, -1.0 / l0);
         a.set(m, m, -r0 / l0);
-        b[m] = BAR / l0;
+        if let Some(np) = nozzle_idx {
+            // La tobera entrega p_n en Pa al primer nodo.
+            a.set(m, np, 1.0 / l0);
+        } else {
+            // p_s entra directamente, expresada en bar.
+            b[m] = BAR / l0;
+        }
 
         for k in 1..m {
             let lk = self.stages[k].l;
@@ -313,6 +509,24 @@ impl FluidSystem {
             a.set(m + k, k - 1, 1.0 / lk);
             a.set(m + k, k, -1.0 / lk);
             a.set(m + k, m + k, -rk / lk);
+        }
+
+        // Tobera-aleta: primer orden con ganancia R_n/(R_f+R_n).
+        if let (Some(np), Some(nozzle)) = (nozzle_idx, &self.nozzle) {
+            let cap = nozzle.capacitance.max(1e-15);
+            let rf = nozzle.r_fixed.max(1e-9);
+            let rn = nozzle.r_nozzle.max(1e-9);
+            a.set(np, np, -(1.0 / rf + 1.0 / rn) / cap);
+            b[np] = BAR / (rf * cap);
+        }
+
+        // Fuelle: masa, muelle y amortiguamiento acoplados a p_c.
+        if let (Some(x), Some(v), Some(bellows)) = (bellows_x, bellows_v, &self.bellows) {
+            let mass = bellows.mass.max(1e-9);
+            a.set(x, v, 1.0);
+            a.set(v, m - 1, bellows.area / mass);
+            a.set(v, x, -bellows.stiffness / mass);
+            a.set(v, v, -bellows.damping / mass);
         }
 
         // Salida: presión del último nodo en bar.
@@ -366,25 +580,59 @@ impl FluidSystem {
     }
 
     pub fn advance(&mut self, h: f64) {
-        let sample = self.sim.integrate(&self.model.analysis.ss, &self.drive, h);
+        let scale = if self.sim.control.is_closed_loop() {
+            self.model.analysis.metrics.dc_gain.unwrap_or(1.0)
+        } else {
+            1.0
+        };
+        let sample = self
+            .sim
+            .integrate(&self.model.analysis.ss, &self.drive, h, scale);
         if sample {
-            let input = self.drive.value(self.sim.time);
             let y = self.output();
             let aux = self.aux();
-            self.sim.push_sample(input, y, aux);
+            self.sim.push_sample(y, aux);
         }
     }
 
     pub fn state_labels(&self) -> Vec<String> {
         let m = self.stages.len();
-        let mut labels = Vec::with_capacity(2 * m);
+        let mut labels = Vec::with_capacity(self.order());
         for k in 0..m {
             labels.push(format!("p{}", subscript(k + 1)));
         }
         for k in 0..m {
             labels.push(format!("q{}", subscript(k + 1)));
         }
+        if self.nozzle.is_some() {
+            labels.push("p_n".to_string());
+        }
+        if self.bellows.is_some() {
+            labels.push("x_b".to_string());
+            labels.push("v_b".to_string());
+        }
         labels
+    }
+
+    /// Presión de la cámara de la tobera-aleta en bar.
+    pub fn nozzle_pressure(&self) -> Option<f64> {
+        self.nozzle_index()
+            .and_then(|i| self.sim.x.get(i))
+            .map(|p| p / BAR)
+    }
+
+    /// Desplazamiento del fuelle en milímetros.
+    pub fn bellows_displacement_mm(&self) -> Option<f64> {
+        self.bellows_index()
+            .and_then(|i| self.sim.x.get(i))
+            .map(|x| x * 1000.0)
+    }
+
+    /// Velocidad del fuelle en mm/s.
+    pub fn bellows_velocity_mm_s(&self) -> Option<f64> {
+        self.bellows_index()
+            .and_then(|i| self.sim.x.get(i + 1))
+            .map(|v| v * 1000.0)
     }
 
     /// Frecuencia natural del polo dominante (o de la primera etapa si aún no
@@ -405,12 +653,25 @@ impl FluidSystem {
     }
 
     pub fn description(&self) -> String {
+        let mut extra = Vec::new();
+        if self.nozzle.is_some() {
+            extra.push("tobera-aleta");
+        }
+        if self.bellows.is_some() {
+            extra.push("fuelle");
+        }
+        let suffix = if extra.is_empty() {
+            String::new()
+        } else {
+            format!(" · {}", extra.join(" + "))
+        };
         format!(
-            "{} · {} etapa{} R–L–C · salida p{}",
+            "{} · {} etapa{} R–L–C · salida p{}{}",
             self.kind.medium(),
             self.stages.len(),
             if self.stages.len() == 1 { "" } else { "s" },
-            subscript(self.stages.len())
+            subscript(self.stages.len()),
+            suffix
         )
     }
 
@@ -506,5 +767,75 @@ mod tests {
         system.refresh(DEFAULT_TS, true);
         let gain = system.model.analysis.metrics.dc_gain.unwrap();
         assert!((gain - 0.5).abs() < 1e-6, "ganancia={gain}");
+    }
+
+    #[test]
+    fn nozzle_flapper_adds_first_order_gain() {
+        let mut system = FluidSystem::new(FluidKind::Pneumatic);
+        assert!(system.add_nozzle_flapper());
+        assert_eq!(system.order(), 3);
+        assert_eq!(system.model.analysis.order(), 3);
+        assert!(system.model.analysis.metrics.stable);
+        let expected = system.nozzle.as_ref().unwrap().gain();
+        let gain = system.model.analysis.metrics.dc_gain.unwrap();
+        assert!(
+            (gain - expected).abs() < 1e-6,
+            "ganancia={gain} esperada={expected}"
+        );
+        let labels = system.state_labels();
+        assert_eq!(labels.len(), 3);
+        assert_eq!(labels[2], "p_n");
+    }
+
+    #[test]
+    fn bellows_adds_two_states_and_keeps_unity_dc_gain() {
+        let mut system = FluidSystem::new(FluidKind::Pneumatic);
+        assert!(system.add_bellows());
+        assert_eq!(system.order(), 4);
+        assert_eq!(system.model.analysis.order(), 4);
+        assert!(system.model.analysis.metrics.stable);
+        assert!((system.model.analysis.metrics.dc_gain.unwrap() - 1.0).abs() < 1e-6);
+        assert_eq!(system.state_labels().len(), 4);
+    }
+
+    #[test]
+    fn pneumatic_accessories_can_be_combined() {
+        let mut system = FluidSystem::new(FluidKind::Pneumatic);
+        assert!(system.add_nozzle_flapper());
+        assert!(system.add_bellows());
+        assert_eq!(system.order(), 5);
+        assert_eq!(system.model.analysis.order(), 5);
+        assert!(system.model.analysis.metrics.stable);
+        assert!(system.remove_nozzle_flapper());
+        assert_eq!(system.order(), 4);
+        assert!(system.remove_bellows());
+        assert_eq!(system.order(), 2);
+        assert!(system.add_bellows());
+        assert!(!system.add_bellows());
+        assert!(system.add_nozzle_flapper());
+        assert!(!system.add_nozzle_flapper());
+    }
+
+    #[test]
+    fn accessories_are_rejected_for_hydraulic_systems() {
+        let mut system = FluidSystem::new(FluidKind::Hydraulic);
+        assert!(!system.add_nozzle_flapper());
+        assert!(!system.add_bellows());
+        assert_eq!(system.order(), 2);
+    }
+
+    #[test]
+    fn bellows_responds_to_pressure_step() {
+        let mut system = FluidSystem::new(FluidKind::Pneumatic);
+        system.add_bellows();
+        settle(&mut system, 2.0);
+        let displacement = system.bellows_displacement_mm().unwrap();
+        let expected = system.drive.amplitude * 1.0e5 * system.bellows.as_ref().unwrap().area
+            / system.bellows.as_ref().unwrap().stiffness
+            * 1000.0;
+        assert!(
+            (displacement - expected).abs() < expected.abs() * 0.02,
+            "x={displacement} mm esperado={expected} mm"
+        );
     }
 }

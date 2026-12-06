@@ -1,4 +1,4 @@
-//! SysDynamincsCraft: laboratorio nativo de sistemas dinámicos de segundo
+//! SysDynamiCraft: laboratorio nativo de sistemas dinámicos de segundo
 //! orden y de orden superior.
 
 #![allow(dead_code)]
@@ -13,6 +13,8 @@
 
 mod analysis;
 mod app;
+mod control;
+mod export;
 mod math;
 mod systems;
 mod theme;
@@ -23,24 +25,26 @@ use std::process::ExitCode;
 use eframe::egui;
 
 const HELP: &str = "\
-SysDynamincsCraft — laboratorio de sistemas dinámicos
+SysDynamiCraft — laboratorio de sistemas dinámicos
 
 USO
-    sysdynamincs-craft                    Abre el menú de inicio.
-    sysdynamincs-craft --lab rlc          Inicia en el laboratorio RLC.
-    sysdynamincs-craft --lab mas          Inicia en masa–resorte.
-    sysdynamincs-craft --lab motor        Inicia en el motor DC.
-    sysdynamincs-craft --lab neumatico    Inicia en el sistema neumático.
-    sysdynamincs-craft --lab hidraulico   Inicia en el sistema hidráulico.
-    sysdynamincs-craft --check            Verifica los modelos y el análisis.
-    sysdynamincs-craft --version          Muestra la versión.
-    sysdynamincs-craft --help             Muestra esta ayuda.
+    sysdynamicraft                    Abre el menú de inicio.
+    sysdynamicraft --lab rlc          Inicia en el laboratorio RLC.
+    sysdynamicraft --lab mas          Inicia en masa–resorte.
+    sysdynamicraft --lab motor        Inicia en el motor DC.
+    sysdynamicraft --lab neumatico    Inicia en el sistema neumático.
+    sysdynamicraft --lab hidraulico   Inicia en el sistema hidráulico.
+    sysdynamicraft --check            Verifica los modelos y el análisis.
+    sysdynamicraft --version          Muestra la versión.
+    sysdynamicraft --help             Muestra esta ayuda.
 
 La aplicación simula en tiempo real circuitos RLC, cadenas masa–resorte,
 motores DC y sistemas de fluidos neumáticos e hidráulicos. Calcula TF continua
 y discreta, EDO, Bode, polos/ceros, espacio de estados y respuesta temporal.
-Los componentes se pueden añadir arrastrándolos desde el panel izquierdo hasta
-el lienzo. La AppImage y el EXE no necesitan Julia ni Rust.
+Incluye regulación PID y compensadores de adelanto/atraso con análisis del lazo
+cerrado, y exporta la traza a CSV o a un script Julia. Los componentes se pueden
+añadir arrastrándolos desde el panel izquierdo hasta el lienzo. La AppImage y el
+EXE no necesitan Julia ni Rust.
 ";
 
 fn main() -> ExitCode {
@@ -54,7 +58,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "--version" | "-V" => {
-            println!("SysDynamincsCraft {}", env!("CARGO_PKG_VERSION"));
+            println!("SysDynamiCraft {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
         "--check" => run_checks(),
@@ -86,7 +90,7 @@ fn launch(lab: Option<systems::Lab>) -> ExitCode {
     match run_gui(lab) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("No se pudo iniciar SysDynamincsCraft: {error}");
+            eprintln!("No se pudo iniciar SysDynamiCraft: {error}");
             ExitCode::FAILURE
         }
     }
@@ -95,10 +99,10 @@ fn launch(lab: Option<systems::Lab>) -> ExitCode {
 fn run_gui(lab: Option<systems::Lab>) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("SysDynamincsCraft · Laboratorio de sistemas dinámicos")
-            .with_app_id("sysdynamincs-craft")
+            .with_title("SysDynamiCraft · Laboratorio de sistemas dinámicos")
+            .with_app_id("sysdynamicraft")
             .with_icon(egui::IconData {
-                rgba: include_bytes!("../assets/branding/sysdynamincs-128.rgba").to_vec(),
+                rgba: include_bytes!("../assets/branding/sysdynamicraft-128.rgba").to_vec(),
                 width: 128,
                 height: 128,
             })
@@ -110,13 +114,14 @@ fn run_gui(lab: Option<systems::Lab>) -> eframe::Result {
     };
 
     eframe::run_native(
-        "SysDynamincsCraft",
+        "SysDynamiCraft",
         options,
         Box::new(move |cc| Ok(Box::new(app::SysDynamicsApp::new(cc, lab)))),
     )
 }
 
 fn run_checks() -> ExitCode {
+    use control::{ClosedLoopAnalysis, ControlConfig, ControlMode};
     use math::fmt_num;
     use systems::fluid::{FluidKind, FluidSystem};
     use systems::{mas::MasSystem, motor::MotorSystem, rlc::RlcSystem};
@@ -127,7 +132,7 @@ fn run_checks() -> ExitCode {
     let pneumatic = FluidSystem::new(FluidKind::Pneumatic);
     let hydraulic = FluidSystem::new(FluidKind::Hydraulic);
 
-    println!("SysDynamincsCraft · verificación de modelos");
+    println!("SysDynamiCraft · verificación de modelos");
     println!(
         "RLC     orden {:>2} · estable {} · TF den {:?}",
         rlc.order(),
@@ -251,6 +256,55 @@ fn run_checks() -> ExitCode {
         hydraulic2.model.analysis.poles.len()
     );
 
-    println!("OK · simulación, TF y análisis coherentes");
+    let mut pneumatic3 = FluidSystem::new(FluidKind::Pneumatic);
+    pneumatic3.add_nozzle_flapper();
+    pneumatic3.add_bellows();
+    if pneumatic3.order() != 5 || pneumatic3.model.analysis.order() != 5 {
+        eprintln!("Fallo: tobera-aleta + fuelle deben elevar el orden neumático a 5");
+        return ExitCode::FAILURE;
+    }
+    println!(
+        "Neum.+  tobera-aleta + fuelle · orden {:>2} · estable {}",
+        pneumatic3.order(),
+        pneumatic3.model.analysis.metrics.stable
+    );
+
+    let control_plant = RlcSystem::new();
+    let pid = ControlConfig {
+        mode: ControlMode::Pid,
+        kp: 2.0,
+        ki: 1.0,
+        kd: 0.05,
+        ..Default::default()
+    };
+    let Some(closed) =
+        ClosedLoopAnalysis::build(&control_plant.model.analysis.tf, &pid, systems::DEFAULT_TS)
+    else {
+        eprintln!("Fallo: no se pudo construir el lazo cerrado PID");
+        return ExitCode::FAILURE;
+    };
+    if !closed.stable() || closed.order() != 4 {
+        eprintln!(
+            "Fallo: el lazo cerrado PID debe ser estable de orden 4 (orden {}, estable {})",
+            closed.order(),
+            closed.stable()
+        );
+        return ExitCode::FAILURE;
+    }
+    println!(
+        "PID     orden {:>2} · estable {} · PM {} · GM {}",
+        closed.order(),
+        closed.stable(),
+        closed
+            .phase_margin_deg
+            .map(|v| format!("{v:.1}°"))
+            .unwrap_or_else(|| "—".into()),
+        closed
+            .gain_margin_db
+            .map(|v| format!("{v:.1} dB"))
+            .unwrap_or_else(|| "—".into())
+    );
+
+    println!("OK · simulación, TF, control y análisis coherentes");
     ExitCode::SUCCESS
 }

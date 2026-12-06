@@ -1,6 +1,6 @@
 # Arquitectura
 
-SysDynamincsCraft es una aplicación nativa de escritorio escrita en Rust con
+SysDynamiCraft es una aplicación nativa de escritorio escrita en Rust con
 `eframe`/`egui` y renderizado OpenGL (`glow`). No hay webview ni servidor: la
 interfaz, la simulación y el análisis viven en el mismo proceso.
 
@@ -16,7 +16,9 @@ main.rs
               ├─ paneles egui
               └─ bucle de simulación / repintado
                     ├─ systems/*   modelos físicos
+                    ├─ control     PID, adelanto/atraso y lazo cerrado
                     ├─ analysis    TF, polos, Bode, Tustin
+                    ├─ export      CSV y script Julia
                     └─ ui/*        controles, animación, gráficas
 ```
 
@@ -31,16 +33,21 @@ código de salida distinto de cero si algo falla.
 
 Contiene `SysDynamicsApp`, que posee una instancia de cada sistema. Mantiene el
 laboratorio activo, el estado de reproducción, la ventana temporal, la vista de
-análisis, el temporizador de simulación y los avisos (*toasts*).
+análisis, el temporizador de simulación, la caché del lazo cerrado y los avisos
+(*toasts*).
 
 El bucle `eframe::App::update`:
 
 1. Calcula el tiempo real transcurrido.
 2. Si el menú de inicio está activo, lo dibuja y termina el fotograma.
 3. Procesa atajos (`Espacio`, `R`, `1`–`5`, `H`).
-4. Dibuja barra superior, panel izquierdo, panel derecho y zona central.
-5. Avanza el sistema activo con pasos fijos de simulación.
-6. Procesa el *payload* de arrastre soltado sobre el lienzo.
+4. Dibuja la barra superior y el panel izquierdo.
+5. Refresca el análisis de la planta y recalcula el lazo cerrado solo si cambió
+   la planta, el controlador o `T_s` (`ensure_control_cache`).
+6. Avanza el sistema activo con pasos fijos de simulación.
+7. Dibuja el panel derecho, ejecuta las acciones de exportación
+   (`perform_export`) y dibuja la zona central, donde se procesa el *payload* de
+   arrastre soltado sobre el lienzo.
 
 El avance usa un acumulador: el tiempo de pared se divide en pasos de
 `SIM_STEP = 1/6000 s` y nunca se integra más de un límite por fotograma para
@@ -63,6 +70,35 @@ Cada sistema expone una interfaz común:
 construye con un `DefaultHasher` a partir de todos los parámetros que afectan al
 modelo, incluido el tiempo de muestreo.
 
+`SimCore` guarda el estado integrado, el controlador activo y la última acción
+de control. En lazo cerrado, `integrate` recibe la referencia escalada por la
+ganancia DC de la planta, evalúa el controlador a 6 kHz y aplica su esfuerzo a
+la entrada de la planta. La traza conserva `t`, referencia, salida, esfuerzo y
+señal auxiliar.
+
+### `src/control.rs`
+
+Define `ControlMode` (lazo abierto, PID y adelanto/atraso), `ControlConfig` y
+`ControllerState`. La función de transferencia del controlador se usa tanto para
+la simulación como para el análisis:
+
+- PID: `C(s) = Kp + Ki/s + Kd·s/(τ_d·s + 1)`.
+- Adelanto/atraso: `C(s) = K·(s+z)/(s+p)`.
+
+`ClosedLoopAnalysis::build` construye `L(s) = C(s)·P(s)`, `T(s) = L/(1+L)`,
+calcula los márgenes, el Bode de lazo abierto y reutiliza `Analysis` para los
+polos, la estabilidad y el escalón del lazo cerrado. La discretización del
+compensador usa retenedor de orden cero; el PID usa un filtro exponencial exacto
+para la derivada y anti-windup condicional.
+
+### `src/export.rs`
+
+Genera la traza CSV y un script Julia autocontenido. Ambos se escriben en
+`./exports/` con un nombre que incluye el laboratorio y una marca temporal en
+segundos. El script Julia replica las matrices `A`, `B`, `C`, `D`, la excitación
+y el controlador, integra con RK4 y escribe su propio CSV. La escritura se hace
+fuera del bucle de dibujo: el panel devuelve una acción y `app` ejecuta la E/S.
+
 ### `src/analysis.rs` y `src/math.rs`
 
 `analysis.rs` implementa:
@@ -80,24 +116,30 @@ utilidades de formato. No depende de bibliotecas externas.
 ### `src/ui/`
 
 - `controls.rs`: panel izquierdo. Excitación, estructura, parámetros físicos,
-  presets y tarjeta de componentes arrastrables.
+  presets, editor de regulación y tarjetas de componentes arrastrables. El
+  editor de control se comparte entre los cinco laboratorios; los accesorios
+  neumáticos tienen controles propios.
 - `dragdrop.rs`: enum `DraggedComponent`, validación por laboratorio y tarjeta
-  `dnd_drag_source`.
+  `dnd_drag_source`. `pneumatic_palette` ofrece etapa, tobera–aleta y fuelle.
 - `animation.rs`: dibujo vectorial del sistema activo. Cada laboratorio tiene su
-  propia representación; los fluidos comparten `draw_fluid`.
+  propia representación; los fluidos comparten `draw_fluid`, que dibuja la
+  tobera–aleta y el fuelle cuando están instalados.
 - `plotting.rs`: monitor temporal, retrato de fase, Bode y mapas.
-- `analysis_panel.rs`: pestañas del panel derecho.
+- `analysis_panel.rs`: siete pestañas del panel derecho, incluida **Control**,
+  y los botones que generan las acciones de exportación.
 
 ## Flujo de datos
 
 ```text
 parámetros UI ──► state_space() ──► CachedAnalysis ──► TF / polos / Bode
        │                                   │
-       └──────────► SimCore (RK4) ◄────────┘
+       ├──► ControlConfig ──► ClosedLoopAnalysis ──► C(s), L(s), T(s), márgenes
+       │                                   │
+       └──────────► SimCore (RK4 + controlador) ◄──┘
                          │
-                    Trace (t, u, y, aux)
+              Trace (t, referencia, salida, esfuerzo, aux)
                          │
-                  plotting / animation
+             plotting / animation / export CSV y Julia
 ```
 
 Los parámetros se guardan en SI dentro de los modelos. La interfaz convierte a
@@ -105,7 +147,8 @@ unidades de ingeniería solo en los controles y las etiquetas.
 
 ## Arrastrar y soltar
 
-1. `component_palette` crea un `dnd_drag_source` con un `DraggedComponent`.
+1. `component_palette` (o `pneumatic_palette`) crea un `dnd_drag_source` con un
+   `DraggedComponent`.
 2. `draw_animation_card` registra la zona del lienzo con `ui.interact` y
    detecta `dnd_hover_payload` para resaltar el destino.
 3. Al soltar, `Response::dnd_release_payload` devuelve el componente.
@@ -113,18 +156,26 @@ unidades de ingeniería solo en los controles y las etiquetas.
    laboratorio activo, aplica el cambio y muestra un aviso.
 
 Los botones de estructura llaman a los mismos métodos (`add_stage`, `add_mass`,
-`attach_load`), de modo que ambas vías mantienen el mismo comportamiento y
-límites.
+`attach_load`, `add_nozzle_flapper`, `add_bellows`), de modo que ambas vías
+mantienen el mismo comportamiento y límites.
 
 ## Simulación y análisis
 
 - La integración es RK4 a 6 kHz.
+- El controlador se evalúa en cada paso de integración, antes de aplicar la
+  entrada a la planta.
 - El muestreo de la traza es de 240 Hz.
 - La traza conserva una ventana de 40 s.
-- El análisis se recalcula cuando cambia la clave del modelo, no en cada
-  fotograma.
+- El análisis de la planta se recalcula cuando cambia la clave del modelo; el
+  del lazo cerrado, cuando cambia la planta, el controlador o `T_s`.
+- Las ganancias del controlador no forman parte de la clave del modelo: se
+  pueden ajustar en caliente sin reiniciar la planta. Cambiar de modo reinicia
+  solo la memoria interna del controlador.
 - Los modelos son lineales e invariantes en el tiempo; por eso la TF y el
   espacio de estados son equivalentes.
+- La exportación se ejecuta en el hilo de la interfaz, pero solo al pulsar un
+  botón; los archivos son pequeños y no bloquean la simulación de forma
+  perceptible.
 
 ## Empaquetado
 
@@ -147,3 +198,7 @@ límites.
   versión.
 - **Julia opcional**: sirve como segunda implementación para validar, no como
   dependencia de ejecución.
+- **Exportación sin diálogo nativo**: se escribe en `./exports/` para mantener
+  el binario pequeño y evitar dependencias de escritorio adicionales.
+- **Control desacoplado de la planta**: el controlador solo ve la referencia y
+  la salida, de modo que los cinco laboratorios comparten el mismo código.

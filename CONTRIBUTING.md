@@ -1,4 +1,4 @@
-# Contribuir a SysDynamincsCraft
+# Contribuir a SysDynamiCraft
 
 Gracias por querer mejorar el proyecto. Esta guía resume el flujo de trabajo y
 las convenciones que se usan en el repositorio.
@@ -14,8 +14,8 @@ las convenciones que se usan en el repositorio.
 ## Entorno de desarrollo
 
 ```bash
-git clone https://github.com/fernandezangjesus2908/SysDynamincsCraft.git
-cd SysDynamincsCraft
+git clone https://github.com/fernandezangjesus2908/SysDynamiCraft.git
+cd SysDynamiCraft
 cargo test
 cargo run
 ```

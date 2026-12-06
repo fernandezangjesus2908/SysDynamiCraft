@@ -119,7 +119,9 @@ L dq/dt   = p_s − p_c − R q
 ```
 
 Estado `[p_1 … p_m, q_1 … q_m]`; con `m` etapas el orden es `2m`. La salida es
-`p_m` y la señal auxiliar es el caudal del último tramo.
+`p_m` y la señal auxiliar es el caudal del último tramo. Si se añaden accesorios
+neumáticos, el estado se amplía con `p_n` (tobera–aleta, +1) y con `x_b, v_b`
+(fuelle, +2).
 
 Con una etapa y sin carga:
 
@@ -137,6 +139,51 @@ de donde
 
 La resistencia de carga `R_L` en paralelo con el último acumulador reduce la
 ganancia DC a `R_L / (R + R_L)`.
+
+### Tobera–aleta
+
+La tobera–aleta es un accesorio opcional solo para el laboratorio neumático.
+Añade una cámara intermedia alimentada por un restrictor fijo `R_f` y conectada
+a la salida por la tobera `R_n`:
+
+```text
+C_n dp_n/dt = (p_s − p_n)/R_f − p_n/R_n
+```
+
+La ganancia estática y la constante de tiempo son
+
+```text
+p_n/p_s = R_n/(R_f + R_n),       τ_n = C_n·(R_f ∥ R_n)
+```
+
+Cuando está instalada, la primera etapa R–L–C se alimenta con `p_n` en lugar de
+`p_s`; la salida del sistema sigue siendo la presión del último nodo `p_c`.
+
+### Fuelle
+
+El fuelle es un accesorio opcional que acopla la presión de salida a una masa
+móvil con muelle y amortiguamiento:
+
+```text
+dx_b/dt = v_b
+m_b dv_b/dt = A_b·p_c − c_b·v_b − k_b·x_b
+```
+
+El caudal consumido por el movimiento, `A_b·v_b`, se resta del último nodo:
+
+```text
+C_m dp_m/dt = q_m − p_m/R_L − A_b·v_b
+```
+
+La frecuencia natural y el amortiguamiento mecánico son
+
+```text
+ω_n = √(k_b/m_b),       ζ = c_b/(2√(k_b·m_b))
+```
+
+Valores por defecto: `A_b = 12 cm²`, `k_b = 50 kN/m`, `c_b = 18 N·s/m` y
+`m_b = 0,25 kg`. La salida del sistema no cambia: sigue siendo `p_c`, y el
+desplazamiento del fuelle se muestra como telemetría adicional.
 
 ### Unidades de la interfaz
 
@@ -179,7 +226,65 @@ sustituyen un modelo de dinámica de gases o de aceite con propiedades variables
 - El modelo es adecuado para docencia y análisis cualitativo, no para diseño
   hidráulico de precisión.
 
-## 5. Excitaciones
+## 5. Control realimentado
+
+El lazo de control es común a los cinco laboratorios. La referencia se expresa
+en unidades de salida: la excitación `r(t)` se multiplica por la ganancia DC de
+la planta para que el valor final pedido coincida con el del lazo abierto. El
+controlador recibe el error `e = r − y` y devuelve el esfuerzo `u` que se aplica
+a la entrada de la planta.
+
+### PID
+
+```text
+C_PID(s) = Kp + Ki/s + Kd·s/(τ_d·s + 1)
+```
+
+El término derivativo se filtra para no amplificar ruido. En la simulación se
+usa un filtro exponencial exacto y la integral se actualiza con anti-windup
+condicional: si la salida saturada y el error empujan en la misma dirección, no
+se acumula integral. La saturación del esfuerzo es opcional:
+
+```text
+u = clamp(Kp·e + Ki·∫e dt + Kd·de/dt, u_min, u_max)
+```
+
+### Adelanto y atraso
+
+```text
+C(s) = K·(s+z)/(s+p)
+```
+
+- **Adelanto**: `z < p`; aporta fase positiva alrededor de `√(z·p)`.
+- **Atraso**: `p < z`; atenúa la alta frecuencia y reduce la ganancia.
+
+El compensador se discretiza con retenedor de orden cero. Con el estado interno
+`x`,
+
+```text
+x[k+1] = e^{−p·h}·x[k] + (1 − e^{−p·h})/p · e[k]
+u[k]   = K·e[k] + K·(z − p)·x[k]
+```
+
+donde `h = 1/6000 s`. Esta forma es estable incluso para polos rápidos y evita
+el comportamiento numérico pobre de una diferencia hacia atrás con pasos
+grandes.
+
+### Lazo cerrado
+
+Con realimentación unitaria:
+
+```text
+L(s) = C(s)·P(s)
+T(s) = L(s)/(1 + L(s))
+```
+
+La pestaña **Control** calcula los márgenes de fase y ganancia a partir de
+`L(s)`, el Bode de `L(s)`, los polos de `T(s)` y la respuesta al escalón de
+`T(s)`. El controlador se evalúa a 6 kHz, antes de integrar la planta en cada
+paso RK4; el análisis usa la TF continua equivalente.
+
+## 6. Excitaciones
 
 `Drive` genera:
 
@@ -191,7 +296,7 @@ sustituyen un modelo de dinámica de gases o de aceite con propiedades variables
 La amplitud y la frecuencia se editan en la interfaz; el offset se suma a la
 señal.
 
-## 6. Análisis
+## 7. Análisis
 
 - **Polos**: raíces del denominador de la TF.
 - **Ceros**: raíces del numerador.
@@ -202,8 +307,12 @@ señal.
 - **Tiempo de pico**: primer máximo.
 - **Asentamiento**: permanencia dentro del 2 % del valor final.
 - **Bode**: magnitud y fase en escala logarítmica.
-- **Márgenes**: cruces de ganancia y fase.
+- **Márgenes**: cruces de ganancia y fase de `L(s)`.
+- **Control**: `C(s)`, `L(s)`, `T(s)`, estabilidad del lazo cerrado y respuesta
+  al escalón.
 - **Tustin**: `s ≈ 2/T_s · (z−1)/(z+1)`.
 
 La validación en Julia replica las ganancias DC, la estabilidad y las
-frecuencias naturales de los cinco modelos; consulta `julia/README.md`.
+frecuencias naturales de los cinco modelos; consulta `julia/README.md`. El
+script Julia que genera la aplicación es independiente de esa validación e
+incluye el controlador activo y la simulación RK4.

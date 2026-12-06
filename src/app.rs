@@ -8,11 +8,13 @@ use eframe::egui::{
 };
 
 use crate::analysis::Analysis;
+use crate::control::{ClosedLoopAnalysis, ControlConfig};
+use crate::export::{self, ExportKind};
 use crate::systems::fluid::{FluidKind, FluidSystem};
 use crate::systems::mas::MasSystem;
 use crate::systems::motor::MotorSystem;
 use crate::systems::rlc::RlcSystem;
-use crate::systems::{Lab, Trace};
+use crate::systems::{Drive, Lab, Trace};
 use crate::theme::*;
 use crate::ui::analysis_panel::{draw_analysis_panel, AnalysisView};
 use crate::ui::animation;
@@ -22,6 +24,12 @@ use crate::ui::plotting::{self, ScopeStyle};
 
 const SIM_HZ: f64 = 6000.0;
 const SIM_STEP: f64 = 1.0 / SIM_HZ;
+
+struct ControlCache {
+    lab: Lab,
+    key: u64,
+    data: Option<ClosedLoopAnalysis>,
+}
 
 pub struct SysDynamicsApp {
     lab: Lab,
@@ -40,6 +48,7 @@ pub struct SysDynamicsApp {
     accumulator: f64,
     fps: f32,
     last_order: usize,
+    control_cache: Option<ControlCache>,
     toast: Option<(String, Instant)>,
 }
 
@@ -78,6 +87,7 @@ impl SysDynamicsApp {
             accumulator: 0.0,
             fps: 60.0,
             last_order: order,
+            control_cache: None,
             toast: None,
         }
     }
@@ -100,7 +110,7 @@ impl SysDynamicsApp {
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 1.0;
                                 ui.label(
-                                    RichText::new("SysDynamincsCraft")
+                                    RichText::new("SysDynamiCraft")
                                         .font(semi(28.0))
                                         .color(TEXT),
                                 );
@@ -256,6 +266,108 @@ impl SysDynamicsApp {
         }
     }
 
+    fn active_control(&self) -> &ControlConfig {
+        match self.lab {
+            Lab::Rlc => &self.rlc.sim.control,
+            Lab::Mas => &self.mas.sim.control,
+            Lab::Motor => &self.motor.sim.control,
+            Lab::Pneumatic => &self.pneumatic.sim.control,
+            Lab::Hydraulic => &self.hydraulic.sim.control,
+        }
+    }
+
+    fn active_drive(&self) -> &Drive {
+        match self.lab {
+            Lab::Rlc => &self.rlc.drive,
+            Lab::Mas => &self.mas.drive,
+            Lab::Motor => &self.motor.drive,
+            Lab::Pneumatic => &self.pneumatic.drive,
+            Lab::Hydraulic => &self.hydraulic.drive,
+        }
+    }
+
+    /// Recalcula el lazo cerrado solo cuando cambia la planta, el controlador
+    /// o el tiempo de muestreo. Evita construir Bode y escalón en cada frame.
+    fn ensure_control_cache(&mut self) {
+        let ts = self.analysis_view.ts;
+        let (plant, control) = match self.lab {
+            Lab::Rlc => (
+                self.rlc.model.analysis.tf.clone(),
+                self.rlc.sim.control.clone(),
+            ),
+            Lab::Mas => (
+                self.mas.model.analysis.tf.clone(),
+                self.mas.sim.control.clone(),
+            ),
+            Lab::Motor => (
+                self.motor.model.analysis.tf.clone(),
+                self.motor.sim.control.clone(),
+            ),
+            Lab::Pneumatic => (
+                self.pneumatic.model.analysis.tf.clone(),
+                self.pneumatic.sim.control.clone(),
+            ),
+            Lab::Hydraulic => (
+                self.hydraulic.model.analysis.tf.clone(),
+                self.hydraulic.sim.control.clone(),
+            ),
+        };
+        let key = control.key(&plant, ts);
+        if self
+            .control_cache
+            .as_ref()
+            .is_some_and(|cache| cache.lab == self.lab && cache.key == key)
+        {
+            return;
+        }
+        let data = if control.is_closed_loop() {
+            ClosedLoopAnalysis::build(&plant, &control, ts)
+        } else {
+            None
+        };
+        self.control_cache = Some(ControlCache {
+            lab: self.lab,
+            key,
+            data,
+        });
+    }
+
+    fn perform_export(&mut self, kind: ExportKind) {
+        let lab = self.lab;
+        let result = {
+            let trace = self.active_trace();
+            let analysis = self.active_analysis();
+            let control = self.active_control();
+            let drive = self.active_drive();
+            let closed = self.control_cache.as_ref().and_then(|c| c.data.as_ref());
+            match kind {
+                ExportKind::Csv => export::write_csv(lab, trace),
+                ExportKind::Julia => {
+                    export::write_julia(lab, analysis, control, drive, closed, trace)
+                }
+            }
+        };
+        self.toast = Some(match result {
+            Ok(file) => (
+                format!(
+                    "{} · {} · {}",
+                    kind.label(),
+                    file.path.display(),
+                    if file.rows > 0 {
+                        format!("{} muestras", file.rows)
+                    } else {
+                        "sin traza".to_string()
+                    }
+                ),
+                Instant::now() + Duration::from_millis(4200),
+            ),
+            Err(error) => (
+                format!("No se pudo exportar: {error}"),
+                Instant::now() + Duration::from_millis(4200),
+            ),
+        });
+    }
+
     fn refresh_active(&mut self) {
         let ts = self.analysis_view.ts;
         match self.lab {
@@ -314,6 +426,12 @@ impl SysDynamicsApp {
             }
             (Lab::Pneumatic, DraggedComponent::PneumaticStage) => {
                 (self.pneumatic.add_stage(), "etapa neumática")
+            }
+            (Lab::Pneumatic, DraggedComponent::PneumaticNozzleFlapper) => {
+                (self.pneumatic.add_nozzle_flapper(), "tobera-aleta")
+            }
+            (Lab::Pneumatic, DraggedComponent::PneumaticBellows) => {
+                (self.pneumatic.add_bellows(), "fuelle")
             }
             (Lab::Hydraulic, DraggedComponent::HydraulicStage) => {
                 (self.hydraulic.add_stage(), "etapa hidráulica")
@@ -430,11 +548,7 @@ impl SysDynamicsApp {
                     ui.add_space(3.0);
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
-                        ui.label(
-                            RichText::new("SysDynamincsCraft")
-                                .font(semi(16.5))
-                                .color(TEXT),
-                        );
+                        ui.label(RichText::new("SysDynamiCraft").font(semi(16.5)).color(TEXT));
                         ui.label(
                             RichText::new("LABORATORIO DE SISTEMAS DINÁMICOS")
                                 .font(semi(7.7))
@@ -637,7 +751,26 @@ impl SysDynamicsApp {
         let motor_analysis = &self.motor.model.analysis;
         let pneumatic_analysis = &self.pneumatic.model.analysis;
         let hydraulic_analysis = &self.hydraulic.model.analysis;
-        egui::SidePanel::right("analysis-panel")
+        let trace = match lab {
+            Lab::Rlc => &self.rlc.sim.trace,
+            Lab::Mas => &self.mas.sim.trace,
+            Lab::Motor => &self.motor.sim.trace,
+            Lab::Pneumatic => &self.pneumatic.sim.trace,
+            Lab::Hydraulic => &self.hydraulic.sim.trace,
+        };
+        let control = match lab {
+            Lab::Rlc => &self.rlc.sim.control,
+            Lab::Mas => &self.mas.sim.control,
+            Lab::Motor => &self.motor.sim.control,
+            Lab::Pneumatic => &self.pneumatic.sim.control,
+            Lab::Hydraulic => &self.hydraulic.sim.control,
+        };
+        let closed = self
+            .control_cache
+            .as_ref()
+            .filter(|cache| cache.lab == lab)
+            .and_then(|cache| cache.data.as_ref());
+        let action = egui::SidePanel::right("analysis-panel")
             .exact_width(456.0)
             .resizable(false)
             .frame(
@@ -647,18 +780,68 @@ impl SysDynamicsApp {
                     .stroke(Stroke::new(1.0_f32, BORDER)),
             )
             .show(ctx, |ui| match lab {
-                Lab::Rlc => draw_analysis_panel(ui, lab, rlc_analysis, analysis_view),
-                Lab::Mas => draw_analysis_panel(ui, lab, mas_analysis, analysis_view),
-                Lab::Motor => draw_analysis_panel(ui, lab, motor_analysis, analysis_view),
-                Lab::Pneumatic => draw_analysis_panel(ui, lab, pneumatic_analysis, analysis_view),
-                Lab::Hydraulic => draw_analysis_panel(ui, lab, hydraulic_analysis, analysis_view),
-            });
+                Lab::Rlc => draw_analysis_panel(
+                    ui,
+                    lab,
+                    rlc_analysis,
+                    analysis_view,
+                    control,
+                    closed,
+                    trace,
+                ),
+                Lab::Mas => draw_analysis_panel(
+                    ui,
+                    lab,
+                    mas_analysis,
+                    analysis_view,
+                    control,
+                    closed,
+                    trace,
+                ),
+                Lab::Motor => draw_analysis_panel(
+                    ui,
+                    lab,
+                    motor_analysis,
+                    analysis_view,
+                    control,
+                    closed,
+                    trace,
+                ),
+                Lab::Pneumatic => draw_analysis_panel(
+                    ui,
+                    lab,
+                    pneumatic_analysis,
+                    analysis_view,
+                    control,
+                    closed,
+                    trace,
+                ),
+                Lab::Hydraulic => draw_analysis_panel(
+                    ui,
+                    lab,
+                    hydraulic_analysis,
+                    analysis_view,
+                    control,
+                    closed,
+                    trace,
+                ),
+            })
+            .inner;
+        if let Some(action) = action {
+            self.perform_export(action);
+        }
     }
 
     fn draw_central(&mut self, ctx: &egui::Context) {
         let lab = self.lab;
         let analysis = self.active_analysis();
-        let dc_gain = analysis.metrics.dc_gain.unwrap_or(1.0);
+        let closed_loop = self.active_control().is_closed_loop();
+        let dc_gain = if closed_loop {
+            // En lazo cerrado la referencia ya está en unidades de salida.
+            1.0
+        } else {
+            analysis.metrics.dc_gain.unwrap_or(1.0)
+        };
         let playing = self.playing;
         let time_window = self.time_window;
         let show_input = self.show_input;
@@ -751,6 +934,7 @@ impl SysDynamicsApp {
                     &mut window,
                     &mut show_input_local,
                     playing,
+                    closed_loop,
                 );
                 let _ = analysis;
             });
@@ -793,6 +977,7 @@ impl eframe::App for SysDynamicsApp {
         self.draw_top(ctx);
         self.draw_left(ctx);
         self.refresh_active();
+        self.ensure_control_cache();
         self.advance_active(wall_dt);
         self.draw_right(ctx);
         self.draw_central(ctx);
@@ -1343,6 +1528,7 @@ fn draw_scope_card(
     window: &mut f64,
     show_input_state: &mut bool,
     playing: bool,
+    closed_loop: bool,
 ) {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
@@ -1370,7 +1556,10 @@ fn draw_scope_card(
                 .color(MUTED),
         );
         child.label(RichText::new("●").size(8.0).color(AMBER));
-        let checkbox = child.checkbox(show_input_state, "Entrada");
+        let checkbox = child.checkbox(
+            show_input_state,
+            if closed_loop { "Referencia" } else { "Entrada" },
+        );
         if checkbox.hovered() {
             child.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }

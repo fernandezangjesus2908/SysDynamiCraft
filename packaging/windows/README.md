@@ -1,6 +1,6 @@
 # Empaquetado para Windows
 
-SysDynamincsCraft se compila para Windows con el objetivo
+SysDynamiCraft se compila para Windows con el objetivo
 `x86_64-pc-windows-msvc` usando [`cargo-xwin`](https://github.com/rust-cross/cargo-xwin).
 `cargo-xwin` descarga automáticamente las cabeceras y bibliotecas MSVC y no
 necesita Visual Studio en Linux.
@@ -29,7 +29,7 @@ El script ejecuta:
 cargo xwin build --release --target x86_64-pc-windows-msvc
 ```
 
-y copia el resultado a `dist/SysDynamincsCraft-<versión>-windows-x86_64.exe`.
+y copia el resultado a `dist/SysDynamiCraft-<versión>-windows-x86_64.exe`.
 
 ## Notas
 

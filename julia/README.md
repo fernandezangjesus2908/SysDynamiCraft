@@ -1,7 +1,7 @@
 # Validación Julia
 
 Esta carpeta contiene una implementación de referencia de los modelos lineales
-de SysDynamincsCraft. No es necesaria para compilar ni ejecutar la aplicación:
+de SysDynamiCraft. No es necesaria para compilar ni ejecutar la aplicación:
 sirve para comprobar de forma independiente que las matrices, las ganancias DC,
 la estabilidad y las frecuencias naturales son correctas.
 

@@ -1,6 +1,23 @@
 //! Gráficas vectoriales dibujadas directamente con el painter de egui.
 //! Sin dependencias de plotting: control total del estilo y del coste por frame.
+//!
+//! ===========================================================================
+//! NOTAS DE ESTUDIO
+//! ---------------------------------------------------------------------------
+//! Este archivo dibuja gráficas "a mano" con el painter de egui. No hay
+//! librería de plotting: todo es pintar líneas, textos y círculos en píxeles.
+//! La receta es SIEMPRE la misma:
+//!   1. Tomo los datos en coordenadas "del mundo" (segundos, rad/s, dB...).
+//!   2. Calculo un rectángulo donde dibujar (`plot`) dentro del widget.
+//!   3. Mapeo cada dato a un píxel con una regla de tres (map_x / map_y).
+//!   4. Pinto ejes, rejilla, etiquetas y la curva sobre ese rectángulo.
+//!
+//! Si entiendes map_x y map_y, entiendes el 80 % del archivo.
+//! ===========================================================================
 
+// eframe es el framework que arranca la app; egui es la UI de "modo inmediato":
+// no hay un árbol de widgets que persista, en cada frame se redibuja todo.
+// Por eso este archivo son funciones que reciben un `Ui` y pintan sobre él.
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Response, RichText, Sense, Shape,
     Stroke, Ui, Vec2,
@@ -11,10 +28,15 @@ use crate::math::{fmt_num, nice_ticks, Complex};
 use crate::systems::{Lab, Trace};
 use crate::theme::*;
 
-const PLOT_BG: Color32 = Color32::from_rgb(7, 11, 15);
-const AXIS: Color32 = Color32::from_rgb(58, 77, 88);
-const AXIS_SOFT: Color32 = Color32::from_rgb(31, 45, 55);
+// Paleta local de las gráficas. Color32::from_rgb usa 0-255 por canal.
+const PLOT_BG: Color32 = Color32::from_rgb(7, 11, 15); // fondo del área de dibujo
+const AXIS: Color32 = Color32::from_rgb(58, 77, 88); // ejes (más visibles)
+const AXIS_SOFT: Color32 = Color32::from_rgb(31, 45, 55); // borde del marco
 
+/// Formatea una frecuencia "redonda" (1, 10, 0.1, 0.01...).
+/// Si w >= 1 se muestra sin decimales. Si es menor que 1, log10 nos dice
+/// cuántos ceros hay tras la coma y pedimos justo esos decimales:
+/// 0.1 -> "0.1", 0.01 -> "0.01".
 fn format_decade(w: f64) -> String {
     if w >= 1.0 {
         format!("{w:.0}")
@@ -24,6 +46,11 @@ fn format_decade(w: f64) -> String {
     }
 }
 
+/// Convierte una x del "mundo real" (segundos, rad/s...) a un píxel dentro
+/// del rectángulo `r`. Es una regla de tres:
+///   fraccion = (x - x0) / (x1 - x0)  ->  0 en el borde izquierdo, 1 en el derecho
+/// y después se multiplica por el ancho del rectángulo.
+/// Si x1 == x0 (rango degenerado) dibujamos en el centro para no dividir por 0.
 fn map_x(x: f64, x0: f64, x1: f64, r: Rect) -> f32 {
     if (x1 - x0).abs() < 1e-15 {
         r.center().x
@@ -32,6 +59,9 @@ fn map_x(x: f64, x0: f64, x1: f64, r: Rect) -> f32 {
     }
 }
 
+/// Igual que map_x pero para la y. OJO: en pantalla la y crece HACIA ABAJO,
+/// así que se invierte: partimos de r.bottom() y restamos. Por eso un valor
+/// grande de y (p. ej. 10) termina dibujado más arriba.
 fn map_y(y: f64, y0: f64, y1: f64, r: Rect) -> f32 {
     if (y1 - y0).abs() < 1e-15 {
         r.center().y
@@ -40,6 +70,9 @@ fn map_y(y: f64, y0: f64, y1: f64, r: Rect) -> f32 {
     }
 }
 
+/// Fondo del área de dibujo: rectángulo redondeado oscuro con borde sutil.
+/// `CornerRadius::same(7)` = radio 7 en las cuatro esquinas.
+/// `StrokeKind::Inside` dibuja el borde por dentro para no cambiar el tamaño.
 fn plot_bg(painter: &egui::Painter, rect: Rect) {
     painter.rect_filled(rect, CornerRadius::same(7), PLOT_BG);
     painter.rect_stroke(
@@ -50,6 +83,11 @@ fn plot_bg(painter: &egui::Painter, rect: Rect) {
     );
 }
 
+/// Dibuja una polilínea discontinua.
+/// Truco: recorremos los segmentos acumulando longitud. Mientras `drawing`
+/// sea true pintamos tramos de `dash`; al agotarse, cambiamos a un hueco de
+/// `gap`. El estado continúa entre segmentos, así el patrón no se reinicia
+/// en cada vértice y la línea se ve uniforme.
 fn dashed_line(painter: &egui::Painter, points: &[Pos2], stroke: Stroke) {
     if points.len() < 2 {
         return;
@@ -86,6 +124,8 @@ fn dashed_line(painter: &egui::Painter, points: &[Pos2], stroke: Stroke) {
 // Monitor temporal
 // ---------------------------------------------------------------------------
 
+/// Estilo del monitor temporal: qué señales se muestran, cuántos segundos de
+/// ventana, la ganancia de continua de la entrada y si pintamos la entrada.
 pub struct ScopeStyle {
     pub lab: Lab,
     pub window: f64,
@@ -93,9 +133,15 @@ pub struct ScopeStyle {
     pub show_input: bool,
 }
 
+/// Dibuja el "osciloscopio": la salida del sistema frente al tiempo.
+/// Pasos: elegir la ventana temporal, autoscalar la y con las señales
+/// visibles, añadir margen, pintar rejilla/etiquetas y por último las curvas.
+/// Si `show_input` está activo, la entrada se pinta discontinua.
 pub fn draw_scope(ui: &mut Ui, rect: Rect, trace: &Trace, style: &ScopeStyle, response: &Response) {
     let painter = ui.painter_at(rect);
     plot_bg(&painter, rect);
+    // Rectángulo útil: dejamos sitio a la izquierda para las etiquetas de la y
+    // y abajo para las del tiempo.
     let plot = Rect::from_min_max(
         rect.min + Vec2::new(49.0, 14.0),
         rect.max - Vec2::new(14.0, 29.0),
@@ -104,6 +150,7 @@ pub fn draw_scope(ui: &mut Ui, rect: Rect, trace: &Trace, style: &ScopeStyle, re
         return;
     }
 
+    // Ventana visible: los últimos `window` segundos de la traza.
     let t_end = trace.t.last().copied().unwrap_or(0.0);
     let x0 = (t_end - style.window).max(0.0);
     let x1 = (x0 + style.window).max(style.window * 0.5);
@@ -144,9 +191,11 @@ pub fn draw_scope(ui: &mut Ui, rect: Rect, trace: &Trace, style: &ScopeStyle, re
         y_max = center + 0.5 * min_span;
     }
     let span = y_max - y_min;
+    // Margen del 10 % arriba y abajo para que la curva no toque el borde.
     let mut y0 = y_min - span * 0.10;
     let mut y1 = y_max + span * 0.10;
     if y0.signum() != y1.signum() {
+        // Si el rango cruza el cero lo hacemos simétrico: el 0 queda centrado.
         let m = y0.abs().max(y1.abs());
         y0 = -m;
         y1 = m;
@@ -215,6 +264,8 @@ pub fn draw_scope(ui: &mut Ui, rect: Rect, trace: &Trace, style: &ScopeStyle, re
         );
     }
     if out_pts.len() > 1 {
+        // Dos pasadas: una línea gruesa semitransparente (halo) y otra fina
+        // encima (núcleo). Es un truco barato para simular "brillo".
         painter.add(Shape::line(
             out_pts.clone(),
             Stroke::new(4.5_f32, ACCENT.gamma_multiply(0.09)),
@@ -281,6 +332,11 @@ pub fn draw_scope(ui: &mut Ui, rect: Rect, trace: &Trace, style: &ScopeStyle, re
     }
 }
 
+/// Busca el índice del tiempo más cercano a `t`.
+/// `times` está ordenado, así que usamos búsqueda binaria:
+/// - Ok(i): encontramos exactamente t.
+/// - Err(i): t iría insertado en la posición i; comparamos el vecino
+///   izquierdo (i-1) con el derecho (i) y nos quedamos con el más próximo.
 fn nearest_index(times: &[f64], t: f64) -> Option<usize> {
     if times.is_empty() {
         return None;
@@ -305,6 +361,10 @@ fn nearest_index(times: &[f64], t: f64) -> Option<usize> {
 // Retrato de fase
 // ---------------------------------------------------------------------------
 
+/// Retrato de fase: x = variable auxiliar, y = salida.
+/// Solo usamos los últimos 600 puntos para no dibujar toda la historia.
+/// Como x e y pueden tener escalas muy distintas, tomamos el mismo semiancho
+/// `half` para ambos ejes (la gráfica queda cuadrada) centrado en los datos.
 pub fn draw_phase_portrait(ui: &mut Ui, rect: Rect, trace: &Trace, lab: Lab) {
     let painter = ui.painter_at(rect);
     plot_bg(&painter, rect);
@@ -376,6 +436,9 @@ pub fn draw_phase_portrait(ui: &mut Ui, rect: Rect, trace: &Trace, lab: Lab) {
     }
     let m = points.len();
     if m > 2 {
+        // Como mucho ~260 tramos: si hay más puntos nos saltamos algunos.
+        // La transparencia crece con el índice: lo viejo se ve tenue y lo
+        // reciente brillante.
         let skip = (m / 260).max(1);
         for i in (1..m).step_by(skip) {
             let alpha = (i as f32 / m as f32).powf(1.8);
@@ -420,6 +483,9 @@ pub fn draw_phase_portrait(ui: &mut Ui, rect: Rect, trace: &Trace, lab: Lab) {
 // Bode
 // ---------------------------------------------------------------------------
 
+/// Bode = dos gráficas: magnitud (dB) arriba y fase (grados) abajo.
+/// Las frecuencias van en escala logarítmica (cada década ocupa lo mismo),
+/// por eso el eje x se mapea con ln(w) y no con w directamente.
 pub fn draw_bode(ui: &mut Ui, rect: Rect, bode: &[BodePoint]) {
     if bode.is_empty() {
         return;
@@ -437,12 +503,15 @@ pub fn draw_bode(ui: &mut Ui, rect: Rect, bode: &[BodePoint]) {
     draw_bode_panel(ui, phase_rect, bode, BodePanel::Phase, &phase_resp);
 }
 
+/// Qué panel estamos pintando: así la misma función sirve para las dos.
 #[derive(Clone, Copy)]
 enum BodePanel {
     Magnitude,
     Phase,
 }
 
+/// Pinta un panel del Bode. La x siempre es la frecuencia en escala
+/// logarítmica; la y cambia según el panel (dB o grados).
 fn draw_bode_panel(
     ui: &mut Ui,
     rect: Rect,
@@ -480,6 +549,8 @@ fn draw_bode_panel(
                 lo = lo.min(p.phase_deg);
                 hi = hi.max(p.phase_deg);
             }
+            // Redondeamos a múltiplos de 45° y limitamos a ±720° para que el
+            // eje no se vuelva infinito cuando la fase pega saltos.
             let mut lo = ((lo / 45.0).floor() * 45.0).max(-720.0);
             let mut hi = ((hi / 45.0).ceil() * 45.0).min(720.0);
             if (hi - lo).abs() < 45.0 {
@@ -497,6 +568,8 @@ fn draw_bode_panel(
         std::mem::swap(&mut y_min, &mut y_max);
     }
 
+    // Mapeo logarítmico: la distancia entre 1 y 10 debe medir lo mismo que
+    // entre 10 y 100. Con ln(w/lo)/ln(hi/lo) cada década ocupa igual.
     let x_of = |w: f64| -> f32 {
         let f = (w.max(lo) / lo).ln() / (hi / lo).ln();
         plot.left() + f as f32 * plot.width()
@@ -504,6 +577,7 @@ fn draw_bode_panel(
     let y_of = |v: f64| map_y(v, y_min, y_max, plot);
 
     // Décadas.
+    // Décadas: rejilla en cada potencia de 10 dentro del rango.
     let d0 = lo.log10().floor() as i32;
     let d1 = hi.log10().ceil() as i32;
     for decade in d0..=d1 {
@@ -635,6 +709,10 @@ fn draw_bode_panel(
     }
 }
 
+/// Índice del punto de Bode más cercano en frecuencia a `omega`.
+/// Comparamos en escala logarítmica (ln) porque el eje x es logarítmico.
+/// Es una búsqueda lineal; con pocos puntos va sobrada, aunque como `bode`
+/// está ordenado por omega se podría usar búsqueda binaria.
 fn nearest_omega(bode: &[BodePoint], omega: f64) -> Option<usize> {
     if bode.is_empty() {
         return None;
@@ -655,6 +733,12 @@ fn nearest_omega(bode: &[BodePoint], omega: f64) -> Option<usize> {
 // Polos y ceros
 // ---------------------------------------------------------------------------
 
+/// Mapa de polos (×) y ceros (○) en el plano complejo.
+/// - Continuo: x = parte real σ, y = parte imaginaria jω. Los polos a la
+///   derecha del eje imaginario son inestables.
+/// - Discreto: se dibuja el círculo unitario |z| = 1; dentro es estable.
+///
+/// Ajustamos el rango al módulo máximo de las raíces para que todas quepan.
 pub fn draw_pole_zero(
     ui: &mut Ui,
     rect: Rect,
@@ -679,10 +763,14 @@ pub fn draw_pole_zero(
         analysis.zeros.clone()
     };
     let mut bound: f64 = if discrete { 1.35 } else { 1.0 };
+    // `bound` = semiventana necesaria para que quepan todas las raíces, con
+    // un 18 % de margen. El clamp evita rangos absurdos (0 o infinito).
     for z in roots.iter().chain(zeros.iter()) {
         bound = bound.max(z.re.abs() * 1.18).max(z.im.abs() * 1.18);
     }
     bound = bound.clamp(0.5, 1e6);
+    // Ajuste por aspecto: si el rectángulo es ancho estiramos la x para que
+    // un círculo (p. ej. |z| = 1) se vea círculo y no elipse.
     let aspect = (plot.width() / plot.height().max(1.0)) as f64;
     let x_half = if aspect >= 1.0 { bound * aspect } else { bound };
     let y_half = if aspect >= 1.0 {
@@ -836,6 +924,9 @@ pub fn draw_pole_zero(
 // Respuesta al escalón
 // ---------------------------------------------------------------------------
 
+/// Respuesta al escalón: la salida cuando la entrada pasa de 0 a 1.
+/// Lo útil de la gráfica es ver el valor final (dc_gain, línea discontinua),
+/// el sobrepaso y cuánto tarda en establecerse.
 pub fn draw_step_response(ui: &mut Ui, rect: Rect, analysis: &Analysis) {
     let painter = ui.painter_at(rect);
     plot_bg(&painter, rect);
@@ -945,6 +1036,9 @@ pub fn draw_step_response(ui: &mut Ui, rect: Rect, analysis: &Analysis) {
 // Matrices
 // ---------------------------------------------------------------------------
 
+/// Pinta una matriz como rejilla con corchetes dibujados a mano.
+/// Reservamos exactamente el rectángulo necesario (allocate_exact_size) y
+/// escribimos cada valor con painter.text en su celda.
 pub fn matrix_ui(
     ui: &mut Ui,
     title: &str,
@@ -1018,6 +1112,7 @@ pub fn matrix_ui(
         });
 }
 
+/// Lista numerada de raíces (polos o ceros), como mucho 10 para no llenar la UI.
 pub fn root_list_ui(ui: &mut Ui, roots: &[Complex], color: Color32, title: &str) {
     ui.label(RichText::new(title).font(semi(10.2)).color(MUTED));
     if roots.is_empty() {

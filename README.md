@@ -1,17 +1,17 @@
-# SysDynamincsCraft
+# SysDynamiCraft
 
-**Laboratorio interactivo de sistemas dinámicos de segundo orden y de orden superior.**
+**Laboratorio interactivo de sistemas dinámicos, análisis y control.**
 
-[![CI](https://github.com/fernandezangjesus2908/SysDynamincsCraft/actions/workflows/ci.yml/badge.svg)](https://github.com/fernandezangjesus2908/SysDynamincsCraft/actions/workflows/ci.yml)
-[![Release](https://github.com/fernandezangjesus2908/SysDynamincsCraft/actions/workflows/release.yml/badge.svg)](https://github.com/fernandezangjesus2908/SysDynamincsCraft/actions/workflows/release.yml)
+[![CI](https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/ci.yml/badge.svg)](https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/ci.yml)
+[![Release](https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/release.yml/badge.svg)](https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4de1bf.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.88%2B-f74c00.svg)](https://www.rust-lang.org/)
 [![Julia](https://img.shields.io/badge/Julia-validaci%C3%B3n-9558b2.svg)](julia/)
 
-SysDynamincsCraft es una aplicación nativa de escritorio para construir, simular y
-analizar sistemas físicos. La interfaz está escrita en **Rust** con `eframe`/`egui`;
-la carpeta `julia/` contiene una implementación de referencia y un conjunto de
-validaciones numéricas de los mismos modelos.
+SysDynamiCraft es una aplicación nativa de escritorio para construir, simular,
+analizar y regular sistemas físicos. La interfaz está escrita en **Rust** con
+`eframe`/`egui`; la carpeta `julia/` contiene una implementación de referencia y
+un conjunto de validaciones numéricas de los mismos modelos.
 
 No usa webview, no necesita conexión a internet y no requiere Julia ni Rust para
 ejecutarse desde una AppImage o un EXE ya compilados.
@@ -25,12 +25,13 @@ ejecutarse desde una AppImage o un EXE ya compilados.
 | Circuito RLC | Red escalera R–L–C | 2 | `v_s(t)` / `v_C(t)` | Célula L–C |
 | Masa–resorte | Cadena de masas, resortes y amortiguadores | 2 | `F(t)` / `x(t)` | Masa acoplada |
 | Motor DC | Armadura + inercia (+ volante flexible) | 2 (5 con volante) | `v_a(t)` / `ω(t)` | Volante flexible |
-| Sistema neumático | Línea de aire con resistencia, inertancia y acumulador | 2 | `p_s(t)` / `p_c(t)` | Etapa neumática R–L–C |
+| Sistema neumático | Línea de aire R–L–C con tobera–aleta y fuelle opcionales | 2 (5 con ambos) | `p_s(t)` / `p_c(t)` | Etapa, tobera–aleta o fuelle |
 | Sistema hidráulico | Válvula, columna de aceite y acumulador | 2 | `p_s(t)` / `p_c(t)` | Etapa hidráulica R–L–C |
 
 Cada etapa adicional añade dos estados (o tres en el caso del volante del motor) y
 actualiza automáticamente la función de transferencia, los polos, el Bode, la
-discretización y la respuesta temporal.
+discretización y la respuesta temporal. El laboratorio neumático admite además
+una tobera–aleta (un estado) y un fuelle (dos estados) como accesorios opcionales.
 
 ## Características
 
@@ -38,10 +39,17 @@ discretización y la respuesta temporal.
 - **Añadir componentes arrastrando** desde el panel izquierdo hasta el lienzo
   físico. Los botones de estructura se conservan como alternativa accesible.
 - **Simulación en tiempo real** con Runge–Kutta de cuarto orden a 6 kHz.
+- **Regulación PID y compensadores de adelanto/atraso** con filtro derivativo,
+  anti-windup, saturación y referencia expresada en unidades de salida.
+- **Análisis del lazo cerrado**: controlador `C(s)`, lazo abierto `L(s)`,
+  márgenes de fase/ganancia, Bode, polos y respuesta al escalón.
 - **Análisis dinámico completo**: función de transferencia continua, EDO,
   polos/ceros, mapa de polos, espacio de estados, Bode, márgenes, discretización
   por Tustin, respuesta al escalón e índices de desempeño.
-- **Animaciones físicas vectoriales** de circuitos, masas, motores y fluidos.
+- **Exportación del comportamiento** a CSV y a un script Julia autocontenido en
+  `./exports/`, sin diálogos nativos ni dependencias extra.
+- **Animaciones físicas vectoriales** de circuitos, masas, motores y fluidos,
+  incluidos la tobera–aleta y el fuelle neumático.
 - **Monitor temporal** y retrato de fase con inspección del cursor.
 - **Tema oscuro** y tipografías Inter/JetBrains Mono incluidas en el binario.
 - **AppImage** portable para Linux y **EXE** para Windows.
@@ -52,27 +60,27 @@ discretización y la respuesta temporal.
 ### AppImage (Linux)
 
 ```bash
-chmod +x SysDynamincsCraft-0.2.0-x86_64.AppImage
-./SysDynamincsCraft-0.2.0-x86_64.AppImage
+chmod +x SysDynamiCraft-0.3.0-x86_64.AppImage
+./SysDynamiCraft-0.3.0-x86_64.AppImage
 ```
 
 También se puede extraer sin FUSE:
 
 ```bash
-./SysDynamincsCraft-0.2.0-x86_64.AppImage --appimage-extract-and-run
+./SysDynamiCraft-0.3.0-x86_64.AppImage --appimage-extract-and-run
 ```
 
 ### Windows
 
-Descarga `SysDynamincsCraft-0.2.0-windows-x86_64.exe` desde la sección de
+Descarga `SysDynamiCraft-0.3.0-windows-x86_64.exe` desde la sección de
 releases y ejecútalo. Es un binario único; no requiere instalar Rust ni Visual
 Studio.
 
 ### Desde el código fuente
 
 ```bash
-git clone https://github.com/fernandezangjesus2908/SysDynamincsCraft.git
-cd SysDynamincsCraft
+git clone https://github.com/fernandezangjesus2908/SysDynamiCraft.git
+cd SysDynamiCraft
 cargo run --release
 ```
 
@@ -87,9 +95,13 @@ toolchain MSVC. Consulta [docs/COMPILACION.md](docs/COMPILACION.md).
    ampliar el modelo.
 3. Ajusta la excitación (escalón, senoidal, cuadrada o triangular) y los
    parámetros físicos.
-4. Usa **Monitor en vivo** para la respuesta temporal y **Análisis dinámico** para
-   la función de transferencia, Bode, polos, espacio de estados y discretización.
-5. Vuelve al inicio con el botón de la casa o la tecla `H`.
+4. Activa **PID** o **Adelanto/Atraso** en la sección **Regulación** para cerrar
+   el lazo, o deja **Lazo abierto** para excitar la planta directamente.
+5. Usa **Monitor en vivo** para la respuesta temporal y **Análisis dinámico** para
+   la función de transferencia, Bode, polos, espacio de estados, discretización y
+   comportamiento del lazo cerrado.
+6. Exporta la traza desde la pestaña **Control** y vuelve al inicio con el botón
+   de la casa o la tecla `H`.
 
 ### Atajos
 
@@ -103,15 +115,15 @@ toolchain MSVC. Consulta [docs/COMPILACION.md](docs/COMPILACION.md).
 ### Línea de comandos
 
 ```bash
-sysdynamincs-craft                     # menú de inicio
-sysdynamincs-craft --lab rlc           # abrir directamente un laboratorio
-sysdynamincs-craft --lab mas
-sysdynamincs-craft --lab motor
-sysdynamincs-craft --lab neumatico
-sysdynamincs-craft --lab hidraulico
-sysdynamincs-craft --check             # verificar todos los modelos
-sysdynamincs-craft --version
-sysdynamincs-craft --help
+sysdynamicraft                     # menú de inicio
+sysdynamicraft --lab rlc           # abrir directamente un laboratorio
+sysdynamicraft --lab mas
+sysdynamicraft --lab motor
+sysdynamicraft --lab neumatico
+sysdynamicraft --lab hidraulico
+sysdynamicraft --check             # verificar todos los modelos
+sysdynamicraft --version
+sysdynamicraft --help
 ```
 
 ## Análisis incluido
@@ -123,6 +135,45 @@ sysdynamincs-craft --help
 - Diagrama de Bode, ancho de banda y márgenes de fase/ganancia.
 - Discretización por Tustin y polos/ceros en `z`.
 - Ecuaciones de estado y etiquetas de cada variable.
+
+## Regulación y lazo cerrado
+
+La sección **Regulación** del panel izquierdo está disponible en los cinco
+laboratorios:
+
+- **Lazo abierto**: la excitación se aplica directamente a la planta.
+- **PID**:
+  `C(s) = Kp + Ki/s + Kd·s/(τ_d·s + 1)`, con `Kp`, `Ki`, `Kd` y el filtro
+  derivativo `τ_d`. Incluye anti-windup condicional y saturación opcional del
+  esfuerzo de control.
+- **Adelanto/Atraso**: `C(s) = K·(s+z)/(s+p)`. El adelanto usa `z < p` para
+  aumentar el margen de fase; el atraso usa `p < z` para atenuar alta frecuencia.
+
+La referencia se expresa en unidades de salida: la excitación se multiplica por
+la ganancia DC de la planta para que el valor final pedido coincida con el del
+lazo abierto. El regulador se ejecuta a 6 kHz junto con la planta; el
+compensador se discretiza con retenedor de orden cero y la derivada del PID usa
+un filtro exponencial exacto.
+
+La pestaña **Control** muestra `C(s)`, el lazo abierto `L(s) = C(s)·P(s)`, el
+lazo cerrado `T(s) = L/(1+L)`, los márgenes de fase y ganancia, el Bode de
+`L(s)`, los polos de `T(s)` y su respuesta al escalón.
+
+## Exportación
+
+La pestaña **Control** incluye dos botones de exportación. Los archivos se
+escriben en `./exports/` (se crea si no existe) con nombres con marca temporal:
+
+```text
+exports/sysdynamicraft_<laboratorio>_<epoch>.csv
+exports/sysdynamicraft_<laboratorio>_<epoch>.jl
+```
+
+El CSV contiene `time_s`, `reference`, `output`, `control_effort` y la señal
+auxiliar, con las unidades del laboratorio en las cabeceras. El script Julia es
+autocontenido: incluye las matrices `A`, `B`, `C`, `D`, la excitación, el
+controlador y una simulación RK4 que escribe su propio CSV. Julia solo es
+necesaria para ejecutar el script exportado, no para usar la aplicación.
 
 ## Sistemas de fluidos
 
@@ -148,7 +199,19 @@ P_c(s)          1
 P_s(s)   L·C·s² + R·C·s + 1
 ```
 
-La implementación completa, unidades internas y supuestos están en
+### Accesorios neumáticos
+
+El laboratorio neumático permite añadir, además de las etapas R–L–C:
+
+- **Tobera–aleta**: un volumen intermedio alimentado por un restrictor fijo
+  `R_f` y descargado por la tobera `R_n`. Añade un estado de presión `p_n`:
+  `C_n·dp_n/dt = (p_s − p_n)/R_f − p_n/R_n`, con ganancia estática
+  `p_n/p_s = R_n/(R_f + R_n)`.
+- **Fuelle**: una pared móvil acoplada a la presión de salida. Añade dos estados
+  `x_b` y `v_b`: `m_b·dv_b/dt + c_b·v_b + k_b·x_b = A_b·p_c`. El fuelle consume
+  caudal `A_b·v_b` del último nodo, de modo que la salida sigue siendo `p_c`.
+
+La implementación completa, unidades internas, ecuaciones y supuestos están en
 [docs/MODELOS.md](docs/MODELOS.md).
 
 ## Estructura del proyecto
@@ -156,8 +219,10 @@ La implementación completa, unidades internas y supuestos están en
 ```text
 src/
   main.rs              CLI y arranque de la ventana
-  app.rs               menú, paneles, simulación y drag & drop
+  app.rs               menú, paneles, simulación, control y drag & drop
   analysis.rs          TF, polos, Bode, Tustin y métricas
+  control.rs           PID, adelanto/atraso y análisis del lazo cerrado
+  export.rs            exportación de trazas a CSV y a Julia
   math.rs              complejos, polinomios, matrices, RK4
   theme.rs             tema visual y tipografías
   systems/
@@ -191,6 +256,8 @@ scripts/               compilación y validación
 ## Validación
 
 ```bash
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
 cargo test
 cargo run -- --check
 julia --project=julia julia/validacion.jl   # opcional, requiere Julia

@@ -49,7 +49,7 @@ por software de Mesa (`LIBGL_ALWAYS_SOFTWARE=1`).
 
 ```bash
 cargo build --release
-./target/release/sysdynamincs-craft
+./target/release/sysdynamicraft
 ```
 
 Para desarrollo:
@@ -73,7 +73,7 @@ El script:
 3. Copia el binario, el archivo `.desktop`, el icono y el metadato AppStream.
 4. Si `linuxdeploy` está disponible (o se descarga), despliega las bibliotecas
    compartidas y parchea el binario.
-5. Genera `dist/SysDynamincsCraft-<versión>-x86_64.AppImage`.
+5. Genera `dist/SysDynamiCraft-<versión>-x86_64.AppImage`.
 
 Herramientas:
 
@@ -95,14 +95,14 @@ Herramientas:
 El resultado se puede ejecutar directamente:
 
 ```bash
-chmod +x dist/SysDynamincsCraft-0.2.0-x86_64.AppImage
-./dist/SysDynamincsCraft-0.2.0-x86_64.AppImage
+chmod +x dist/SysDynamiCraft-0.3.0-x86_64.AppImage
+./dist/SysDynamiCraft-0.3.0-x86_64.AppImage
 ```
 
 Si el sistema no tiene FUSE:
 
 ```bash
-./dist/SysDynamincsCraft-0.2.0-x86_64.AppImage --appimage-extract-and-run
+./dist/SysDynamiCraft-0.3.0-x86_64.AppImage --appimage-extract-and-run
 ```
 
 ## Windows
@@ -118,7 +118,7 @@ cargo build --release --target x86_64-pc-windows-msvc
 ```
 
 El binario queda en
-`target/x86_64-pc-windows-msvc/release/sysdynamincs-craft.exe`.
+`target/x86_64-pc-windows-msvc/release/sysdynamicraft.exe`.
 
 ### Compilación cruzada desde Linux
 
@@ -135,7 +135,7 @@ sudo pacman -S --needed clang lld
 ```
 
 El script copia el resultado a
-`dist/SysDynamincsCraft-<versión>-windows-x86_64.exe`.
+`dist/SysDynamiCraft-<versión>-windows-x86_64.exe`.
 
 > El binario no está firmado. Para distribuirlo fuera de GitHub Releases,
 > considere firmarlo con un certificado de código.
@@ -173,8 +173,8 @@ básicos. No se usa en tiempo de ejecución.
 Para crear una release manualmente:
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 ## Solución de problemas

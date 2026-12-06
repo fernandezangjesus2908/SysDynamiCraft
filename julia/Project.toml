@@ -1,7 +1,7 @@
-name = "SysDynamincsCraftValidation"
+name = "SysDynamiCraftValidation"
 uuid = "7f1a2c9e-3b4d-5e6f-8a90-123456789abc"
-authors = ["SysDynamincsCraft contributors"]
-version = "0.2.0"
+authors = ["SysDynamiCraft contributors"]
+version = "0.3.0"
 
 [compat]
 julia = "1.9"

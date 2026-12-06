@@ -1557,8 +1557,54 @@ pub fn draw_fluid(ui: &mut Ui, rect: Rect, system: &FluidSystem, analysis: &Anal
         color.gamma_multiply(0.8),
     );
 
+    // Tobera-aleta: se intercala entre la fuente y la primera etapa.
+    let nozzle_present = system.nozzle.is_some();
+    let start_x = source_x + if nozzle_present { 92.0 } else { 50.0 };
+    if let Some(nozzle) = &system.nozzle {
+        let nx = source_x + 46.0;
+        wire(
+            &painter,
+            egui::pos2(source_x, top_y),
+            egui::pos2(nx - 17.0, top_y),
+            BORDER_STRONG,
+        );
+        let p_n = system.nozzle_pressure().unwrap_or(0.0);
+        let frac = (p_n / system.drive.amplitude.abs().max(1e-6)).clamp(0.0, 1.2) as f32;
+        draw_nozzle_flapper_symbol(&painter, egui::pos2(nx, top_y), frac, color, flow_color);
+        wire(
+            &painter,
+            egui::pos2(nx + 17.0, top_y),
+            egui::pos2(start_x, top_y),
+            BORDER_STRONG,
+        );
+        painter.text(
+            egui::pos2(nx, top_y - 15.0),
+            Align2::CENTER_BOTTOM,
+            "TOBERA–ALETA",
+            FontId::new(7.8, semi_font()),
+            color,
+        );
+        painter.text(
+            egui::pos2(nx, top_y - 6.0),
+            Align2::CENTER_BOTTOM,
+            format!(
+                "p_n = {} bar · R_n {}",
+                fmt_num(p_n),
+                fmt_num(nozzle.r_nozzle_display())
+            ),
+            FontId::new(7.2, egui::FontFamily::Monospace),
+            flow_color,
+        );
+    } else {
+        wire(
+            &painter,
+            egui::pos2(source_x, top_y),
+            egui::pos2(start_x, top_y),
+            BORDER_STRONG,
+        );
+    }
+
     // Reparto horizontal de etapas.
-    let start_x = source_x + 50.0;
     let usable = bus_right - start_x - 8.0;
     let unit = usable / (m as f32 + 1.0);
     let mut prev_node = start_x;
@@ -1732,6 +1778,35 @@ pub fn draw_fluid(ui: &mut Ui, rect: Rect, system: &FluidSystem, analysis: &Anal
         );
     }
 
+    // Fuelle de salida: acordeón cuya altura sigue el desplazamiento.
+    if let Some(bellows) = &system.bellows {
+        let bx = inner.right() - 66.0;
+        let by = inner.bottom() - 146.0;
+        let x_b = system.bellows_displacement_mm().unwrap_or(0.0);
+        draw_bellows_symbol(&painter, egui::pos2(bx, by), x_b, color, flow_color);
+        painter.text(
+            egui::pos2(bx - 17.0, by - 5.0),
+            Align2::RIGHT_CENTER,
+            "FUELLE",
+            FontId::new(8.0, semi_font()),
+            color,
+        );
+        painter.text(
+            egui::pos2(bx - 17.0, by + 7.0),
+            Align2::RIGHT_CENTER,
+            format!("x_b = {} mm", fmt_num(x_b)),
+            FontId::new(7.6, egui::FontFamily::Monospace),
+            flow_color,
+        );
+        painter.text(
+            egui::pos2(bx - 17.0, by + 18.0),
+            Align2::RIGHT_CENTER,
+            format!("A_b = {} cm²", fmt_num(bellows.area * 1.0e4)),
+            FontId::new(7.2, egui::FontFamily::Monospace),
+            MUTED,
+        );
+    }
+
     // Medidor de presión de salida.
     let gauge_center = egui::pos2(inner.right() - 66.0, inner.bottom() - 74.0);
     let gauge_r = 40.0;
@@ -1809,6 +1884,110 @@ pub fn draw_fluid(ui: &mut Ui, rect: Rect, system: &FluidSystem, analysis: &Anal
         status_text,
         FontId::new(8.7, semi_font()),
         status_color,
+    );
+}
+
+fn draw_nozzle_flapper_symbol(
+    painter: &egui::Painter,
+    center: Pos2,
+    pressure_frac: f32,
+    color: Color32,
+    flow_color: Color32,
+) {
+    let x = center.x;
+    let y = center.y;
+    // Restrictor fijo de alimentación.
+    painter.line_segment(
+        [egui::pos2(x - 14.0, y - 5.0), egui::pos2(x - 14.0, y + 5.0)],
+        Stroke::new(1.3_f32, MUTED),
+    );
+    painter.line_segment(
+        [egui::pos2(x - 9.0, y - 5.0), egui::pos2(x - 9.0, y + 5.0)],
+        Stroke::new(1.3_f32, MUTED),
+    );
+    // Cámara intermedia.
+    painter.circle_filled(center, 5.5, CARD);
+    painter.circle_stroke(center, 5.5, Stroke::new(1.4_f32, color));
+    // Tobera: boquilla que descarga contra la aleta.
+    painter.line_segment(
+        [egui::pos2(x - 3.0, y - 4.0), egui::pos2(x, y - 9.0)],
+        Stroke::new(1.2_f32, flow_color),
+    );
+    painter.line_segment(
+        [egui::pos2(x + 3.0, y - 4.0), egui::pos2(x, y - 9.0)],
+        Stroke::new(1.2_f32, flow_color),
+    );
+    // La separación disminuye cuando sube la presión de la cámara.
+    let gap = 3.5 + (1.0 - pressure_frac.clamp(0.0, 1.0)) * 5.0;
+    painter.line_segment(
+        [
+            egui::pos2(x - 8.0, y - 9.0 - gap),
+            egui::pos2(x + 9.0, y - 6.0 - gap),
+        ],
+        Stroke::new(1.8_f32, AMBER),
+    );
+    // Pivote de la aleta.
+    painter.circle_filled(egui::pos2(x + 10.0, y - 5.0 - gap), 1.5, AMBER);
+}
+
+fn draw_bellows_symbol(
+    painter: &egui::Painter,
+    center: Pos2,
+    displacement_mm: f64,
+    color: Color32,
+    flow_color: Color32,
+) {
+    let extension = (displacement_mm * 1.4).clamp(-5.0, 9.0) as f32;
+    let top = center.y - 13.0;
+    let bottom = center.y + 13.0 + extension;
+    let x = center.x;
+    let folds = 4;
+    painter.line_segment(
+        [egui::pos2(x, top - 7.0), egui::pos2(x, top)],
+        Stroke::new(1.3_f32, BORDER_STRONG),
+    );
+    for i in 0..=folds {
+        let f = i as f32 / folds as f32;
+        let y = top + (bottom - top) * f;
+        let half = if i % 2 == 0 { 9.0 } else { 5.5 };
+        painter.line_segment(
+            [egui::pos2(x - half, y), egui::pos2(x + half, y)],
+            Stroke::new(1.5_f32, color),
+        );
+        if i < folds {
+            let next_y = top + (bottom - top) * (i + 1) as f32 / folds as f32;
+            let next_half = if (i + 1) % 2 == 0 { 9.0 } else { 5.5 };
+            painter.line_segment(
+                [egui::pos2(x + half, y), egui::pos2(x + next_half, next_y)],
+                Stroke::new(1.0_f32, color.gamma_multiply(0.6)),
+            );
+            painter.line_segment(
+                [egui::pos2(x - half, y), egui::pos2(x - next_half, next_y)],
+                Stroke::new(1.0_f32, color.gamma_multiply(0.6)),
+            );
+        }
+    }
+    painter.line_segment(
+        [egui::pos2(x, bottom), egui::pos2(x, bottom + 5.0)],
+        Stroke::new(1.3_f32, BORDER_STRONG),
+    );
+    // Flecha de desplazamiento.
+    let arrow_x = x + 15.0;
+    painter.line_segment(
+        [
+            egui::pos2(arrow_x, center.y - 4.0),
+            egui::pos2(arrow_x, center.y + 4.0 + extension * 0.4),
+        ],
+        Stroke::new(1.2_f32, flow_color),
+    );
+    let tip = egui::pos2(arrow_x, center.y + 4.0 + extension * 0.4);
+    painter.line_segment(
+        [tip, tip + Vec2::new(-3.0, -3.0)],
+        Stroke::new(1.2_f32, flow_color),
+    );
+    painter.line_segment(
+        [tip, tip + Vec2::new(3.0, -3.0)],
+        Stroke::new(1.2_f32, flow_color),
     );
 }
 

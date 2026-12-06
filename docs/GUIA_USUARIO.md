@@ -1,7 +1,8 @@
 # Guía de usuario
 
-SysDynamincsCraft es un laboratorio de escritorio para construir y analizar
-sistemas dinámicos. Esta guía explica la interfaz y el flujo de trabajo típico.
+SysDynamiCraft es un laboratorio de escritorio para construir, analizar y
+regular sistemas dinámicos. Esta guía explica la interfaz y el flujo de trabajo
+típico.
 
 ## 1. Menú de inicio
 
@@ -22,11 +23,11 @@ superior (o la tecla `H`) vuelve al menú.
 También puedes abrir directamente un laboratorio:
 
 ```bash
-sysdynamincs-craft --lab rlc
-sysdynamincs-craft --lab mas
-sysdynamincs-craft --lab motor
-sysdynamincs-craft --lab neumatico
-sysdynamincs-craft --lab hidraulico
+sysdynamicraft --lab rlc
+sysdynamicraft --lab mas
+sysdynamicraft --lab motor
+sysdynamicraft --lab neumatico
+sysdynamicraft --lab hidraulico
 ```
 
 ## 2. Construir el sistema
@@ -48,7 +49,12 @@ alternativa accesible. Los límites son:
 - RLC: 4 células L–C.
 - Masa–resorte: 5 masas.
 - Motor: 1 volante flexible.
-- Neumático e hidráulico: 4 etapas R–L–C.
+- Neumático: 4 etapas R–L–C, 1 tobera–aleta y 1 fuelle.
+- Hidráulico: 4 etapas R–L–C.
+
+En el laboratorio neumático la paleta muestra tres tarjetas: **Etapa neumática**,
+**Tobera–aleta** y **Fuelle**. La tobera y el fuelle son opcionales y se pueden
+quitar con el botón `×` de su sección de parámetros.
 
 Cada componente añade estados al modelo y actualiza la función de transferencia.
 La insignia **ORDEN** del lienzo y del panel de análisis muestra el orden actual.
@@ -79,34 +85,77 @@ resistencia de cada etapa para obtener el amortiguamiento indicado. La fuga o
 carga de salida (`R_L`) reduce la ganancia DC y permite simular un consumo
 constante.
 
-## 4. Monitor en vivo
+El laboratorio neumático añade dos accesorios opcionales:
+
+- **Tobera–aleta**: restrictor fijo, resistencia de tobera y capacidad
+  intermedia. Añade un estado de presión y una dinámica de primer orden.
+- **Fuelle**: área efectiva, rigidez, amortiguamiento y masa móvil. Añade dos
+  estados mecánicos y consume caudal de la presión de salida.
+
+## 4. Regulación
+
+La sección **Regulación**, común a los cinco laboratorios, permite elegir:
+
+- **Lazo abierto**: la excitación se aplica directamente a la planta.
+- **PID**: ajusta `Kp`, `Ki`, `Kd` y la constante del filtro derivativo `τ_d`.
+  El anti-windup condicional evita que el integrador crezca cuando la salida se
+  satura; la saturación del esfuerzo es opcional.
+- **Adelanto/Atraso**: ajusta la ganancia `K`, el cero `z` y el polo `p`. El
+  texto de ayuda indica la fase máxima del adelanto o la atenuación del atraso.
+
+La referencia se expresa en unidades de salida: la excitación se multiplica por
+la ganancia DC de la planta. Así, un escalón de 12 N en masa–resorte pide la
+posición final que tendría el sistema sin regulador.
+
+Las ganancias se pueden ajustar en caliente sin reiniciar la planta ni borrar la
+traza. Al cambiar de modo (por ejemplo, de PID a adelanto/atraso) se reinicia
+solo la memoria interna del controlador para evitar saltos derivativos.
+
+## 5. Monitor en vivo
 
 La tarjeta inferior muestra:
 
-- Entrada y salida en el tiempo.
+- Referencia (o entrada en lazo abierto) y salida en el tiempo.
 - La señal auxiliar (corriente, velocidad o caudal).
 - Retrato de fase de salida frente a su derivada.
 - Inspección del cursor con coordenadas y valores.
 
 Puedes pausar con `Espacio`, reiniciar con `R` y cambiar la ventana temporal.
 
-## 5. Análisis dinámico
+## 6. Análisis dinámico
 
-El panel derecho contiene pestañas con:
+El panel derecho contiene siete pestañas:
 
-- **TF continua** y **TF discreta** (Tustin) con coeficientes.
-- **EDO** en forma de ecuaciones de estado.
-- **Polos y ceros** y mapa de polos en el plano complejo.
-- **Espacio de estados** `A`, `B`, `C`, `D` y etiquetas de estado.
-- **Bode** con magnitud, fase, frecuencia natural, ancho de banda y márgenes.
-- **Escalón** con métricas: ganancia DC, sobreimpulso, tiempos de subida, pico
-  y asentamiento.
-- **Estabilidad** y forma canónica de segundo orden.
+- **Modelo**: TF continua, EDO, polos/ceros, forma canónica y estabilidad.
+- **Bode**: magnitud, fase, frecuencia natural, ancho de banda y márgenes.
+- **Polos**: mapa en el plano complejo y lista de raíces.
+- **Estado**: matrices `A`, `B`, `C`, `D` y etiquetas de cada variable.
+- **Discreto**: TF por Tustin, ecuación en diferencias y polos en `z`.
+- **Ensayo**: respuesta al escalón con ganancia DC, sobreimpulso, tiempos de
+  subida, pico y asentamiento.
+- **Control**: controlador `C(s)`, lazo abierto `L(s)`, lazo cerrado `T(s)`,
+  márgenes de fase/ganancia, Bode de `L(s)`, polos de `T(s)`, escalón del lazo
+  cerrado y botones de exportación.
 
 El selector de tiempo de muestreo `T_s` recalcula la discretización. Los
 resultados se actualizan al cambiar cualquier parámetro.
 
-## 6. Atajos
+## 7. Exportación
+
+En la pestaña **Control**, los botones **Exportar CSV** y **Exportar Julia**
+escriben en la carpeta `./exports/` del directorio de trabajo:
+
+```text
+sysdynamicraft_<laboratorio>_<epoch>.csv
+sysdynamicraft_<laboratorio>_<epoch>.jl
+```
+
+El CSV incluye tiempo, referencia, salida, esfuerzo de control y señal auxiliar.
+El script Julia contiene las matrices del modelo, la excitación, el controlador
+y una simulación RK4 que genera su propio CSV. La aplicación muestra la ruta
+final en un aviso; si la carpeta no se puede crear, muestra el error.
+
+## 8. Atajos
 
 | Tecla | Acción |
 |---|---|
@@ -115,14 +164,14 @@ resultados se actualizan al cambiar cualquier parámetro.
 | `1` … `5` | Abrir un laboratorio |
 | `H` | Volver al inicio |
 
-## 7. Problemas frecuentes
+## 9. Problemas frecuentes
 
 **La ventana no abre en Linux.** Comprueba que hay un servidor gráfico
 (`DISPLAY` o `WAYLAND_DISPLAY`) y soporte OpenGL. En equipos sin GPU puede
 funcionar el renderizador por software de Mesa.
 
 **La AppImage no arranca por FUSE.** Usa
-`./SysDynamincsCraft-0.2.0-x86_64.AppImage --appimage-extract-and-run`.
+`./SysDynamiCraft-0.3.0-x86_64.AppImage --appimage-extract-and-run`.
 
 **Los valores de fluido no cambian.** Comprueba que el componente arrastrado
 pertenece al laboratorio activo; el aviso inferior indica el motivo.

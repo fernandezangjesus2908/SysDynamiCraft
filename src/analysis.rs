@@ -307,6 +307,11 @@ fn bandwidth_hz(bode: &[BodePoint], dc_gain: Option<f64>) -> Option<f64> {
     None
 }
 
+/// Márgenes de fase y ganancia de una función de transferencia de lazo.
+pub fn stability_margins(tf: &TransferFunction) -> (Option<f64>, Option<f64>) {
+    margins(&bode_data(tf))
+}
+
 fn margins(bode: &[BodePoint]) -> (Option<f64>, Option<f64>) {
     let mut phase_margin = None;
     let mut gain_margin = None;

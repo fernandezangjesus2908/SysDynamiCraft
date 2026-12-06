@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Construye una AppImage portable de SysDynamincsCraft.
+# Construye una AppImage portable de SysDynamiCraft.
 #
 # Uso:
 #   packaging/appimage/build.sh
@@ -26,7 +26,7 @@ BUILD_DIR="$ROOT/packaging/appimage/build"
 APPDIR="$BUILD_DIR/AppDir"
 DIST="$ROOT/dist"
 TOOLS="$ROOT/packaging/appimage/tools"
-APPIMAGE_NAME="SysDynamincsCraft-${VERSION}-${ARCH}.AppImage"
+APPIMAGE_NAME="SysDynamiCraft-${VERSION}-${ARCH}.AppImage"
 mkdir -p "$DIST" "$TOOLS" "$BUILD_DIR"
 
 download_tool() {
@@ -49,7 +49,7 @@ if [[ -z "${APPIMAGETOOL:-}" ]]; then
   fi
 fi
 
-echo "· Compilando SysDynamincsCraft $VERSION ($ARCH)…"
+echo "· Compilando SysDynamiCraft $VERSION ($ARCH)…"
 cargo build --release --locked
 
 echo "· Preparando AppDir…"
@@ -61,22 +61,22 @@ mkdir -p \
   "$APPDIR/usr/share/icons/hicolor/128x128/apps" \
   "$APPDIR/usr/share/metainfo"
 
-install -Dm755 target/release/sysdynamincs-craft \
-  "$APPDIR/usr/bin/sysdynamincs-craft"
-install -Dm644 packaging/appimage/SysDynamincsCraft.desktop \
-  "$APPDIR/usr/share/applications/SysDynamincsCraft.desktop"
-install -Dm644 packaging/appimage/io.github.fernandezangjesus2908.SysDynamincsCraft.metainfo.xml \
-  "$APPDIR/usr/share/metainfo/io.github.fernandezangjesus2908.SysDynamincsCraft.metainfo.xml"
-install -Dm644 assets/branding/sysdynamincs-512.png \
-  "$APPDIR/usr/share/icons/hicolor/512x512/apps/sysdynamincs.png"
-install -Dm644 assets/branding/sysdynamincs-128.png \
-  "$APPDIR/usr/share/icons/hicolor/128x128/apps/sysdynamincs.png"
+install -Dm755 target/release/sysdynamicraft \
+  "$APPDIR/usr/bin/sysdynamicraft"
+install -Dm644 packaging/appimage/SysDynamiCraft.desktop \
+  "$APPDIR/usr/share/applications/SysDynamiCraft.desktop"
+install -Dm644 packaging/appimage/io.github.fernandezangjesus2908.SysDynamiCraft.metainfo.xml \
+  "$APPDIR/usr/share/metainfo/io.github.fernandezangjesus2908.SysDynamiCraft.metainfo.xml"
+install -Dm644 assets/branding/sysdynamicraft-512.png \
+  "$APPDIR/usr/share/icons/hicolor/512x512/apps/sysdynamicraft.png"
+install -Dm644 assets/branding/sysdynamicraft-128.png \
+  "$APPDIR/usr/share/icons/hicolor/128x128/apps/sysdynamicraft.png"
 install -Dm755 packaging/appimage/AppRun "$APPDIR/AppRun"
 
 # Enlaces que espera el estándar AppImage.
-ln -sf usr/share/applications/SysDynamincsCraft.desktop "$APPDIR/SysDynamincsCraft.desktop"
-ln -sf usr/share/icons/hicolor/512x512/apps/sysdynamincs.png "$APPDIR/sysdynamincs.png"
-ln -sf usr/share/icons/hicolor/512x512/apps/sysdynamincs.png "$APPDIR/.DirIcon"
+ln -sf usr/share/applications/SysDynamiCraft.desktop "$APPDIR/SysDynamiCraft.desktop"
+ln -sf usr/share/icons/hicolor/512x512/apps/sysdynamicraft.png "$APPDIR/sysdynamicraft.png"
+ln -sf usr/share/icons/hicolor/512x512/apps/sysdynamicraft.png "$APPDIR/.DirIcon"
 
 USE_LINUXDEPLOY="${USE_LINUXDEPLOY:-1}"
 if [[ "$USE_LINUXDEPLOY" == "1" ]]; then
@@ -91,9 +91,9 @@ if [[ "$USE_LINUXDEPLOY" == "1" ]]; then
   echo "· Desplegando bibliotecas con linuxdeploy…"
   if ! APPIMAGE_EXTRACT_AND_RUN=1 "$LINUXDEPLOY" \
       --appdir "$APPDIR" \
-      --executable "$APPDIR/usr/bin/sysdynamincs-craft" \
-      --desktop-file "$APPDIR/usr/share/applications/SysDynamincsCraft.desktop" \
-      --icon-file "$APPDIR/usr/share/icons/hicolor/512x512/apps/sysdynamincs.png"; then
+      --executable "$APPDIR/usr/bin/sysdynamicraft" \
+      --desktop-file "$APPDIR/usr/share/applications/SysDynamiCraft.desktop" \
+      --icon-file "$APPDIR/usr/share/icons/hicolor/512x512/apps/sysdynamicraft.png"; then
     echo "Aviso: linuxdeploy falló; se usará un AppDir mínimo." >&2
   fi
 fi

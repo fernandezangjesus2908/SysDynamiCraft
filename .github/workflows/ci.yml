@@ -83,7 +83,7 @@ jobs:
       - name: Subir artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: SysDynamincsCraft-AppImage
+          name: SysDynamiCraft-AppImage
           path: dist/*.AppImage
           if-no-files-found: error
 
@@ -110,12 +110,12 @@ jobs:
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/x86_64-pc-windows-msvc/release/sysdynamincs-craft.exe" `
-            "dist/SysDynamincsCraft-$version-windows-x86_64.exe"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/sysdynamicraft.exe" `
+            "dist/SysDynamiCraft-$version-windows-x86_64.exe"
 
       - name: Subir artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: SysDynamincsCraft-Windows
+          name: SysDynamiCraft-Windows
           path: dist/*.exe
           if-no-files-found: error

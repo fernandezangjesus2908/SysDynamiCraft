@@ -2095,8 +2095,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "sysdynamincs-craft"
-version = "0.2.0"
+name = "sysdynamicraft"
+version = "0.3.0"
 dependencies = [
  "eframe",
 ]
