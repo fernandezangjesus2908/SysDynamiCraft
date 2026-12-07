@@ -1,6 +1,6 @@
 [package]
 name = "sysdynamicraft"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2021"
 rust-version = "1.88"
 license = "MIT"
@@ -12,8 +12,50 @@ repository = "https://github.com/fernandezangjesus2908/SysDynamiCraft"
 name = "sysdynamicraft"
 path = "src/main.rs"
 
+[lib]
+name = "sysdynamicraft"
+path = "src/lib.rs"
+# `cdylib` es obligatorio para Android; `lib` permite compartir código con el
+# binario de escritorio y ejecutar los tests una sola vez.
+crate-type = ["cdylib", "lib"]
+
 [dependencies]
+eframe = { version = "0.32.3", default-features = false, features = ["glow", "default_fonts"] }
+
+# `wayland` y `x11` solo tienen sentido en Linux; mantenerlos fuera de Windows
+# y Android evita dependencias nativas innecesarias.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))'.dependencies]
 eframe = { version = "0.32.3", default-features = false, features = ["glow", "default_fonts", "wayland", "x11"] }
+
+# Diálogo nativo «Guardar como» en escritorio. En Android no se compila: allí
+# las exportaciones usan la carpeta privada de la app.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rfd = "0.15"
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.32.3", default-features = false, features = ["glow", "default_fonts", "android-native-activity"] }
+winit = { version = "0.30.13", features = ["android-native-activity"] }
+
+# Empaquetado Android con `cargo apk build --lib`.
+[package.metadata.android]
+package = "io.github.fernandezangjesus2908.sysdynamicraft"
+apk_name = "SysDynamiCraft"
+build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
+resources = "packaging/android/res"
+
+[package.metadata.android.sdk]
+min_sdk_version = 23
+target_sdk_version = 34
+
+[package.metadata.android.application]
+label = "SysDynamiCraft"
+icon = "@mipmap/ic_launcher"
+theme = "@android:style/Theme.DeviceDefault.NoActionBar"
+extract_native_libs = true
+
+[package.metadata.android.application.activity]
+orientation = "fullSensor"
+config_changes = "orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize"
 
 [profile.release]
 opt-level = 3

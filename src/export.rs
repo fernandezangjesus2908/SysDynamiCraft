@@ -1,18 +1,20 @@
-//! Exportación del comportamiento del sistema a CSV y a código Julia.
+//! Exportación del comportamiento del sistema a CSV y a un script de análisis
+//! Julia basado en `ControlSystems.jl` y `Plots.jl`.
 //!
-//! Los archivos se escriben en `./exports/` para no depender de un diálogo
-//! nativo ni de dependencias extra. La interfaz muestra la ruta resultante en
-//! un aviso flotante.
+//! En escritorio se abre el diálogo nativo «Guardar como» para elegir la
+//! carpeta y el nombre del archivo. En Android, donde no hay diálogo nativo
+//! accesible, se escribe en `./exports/` y se muestra la ruta resultante.
 
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::analysis::Analysis;
-use crate::control::{ClosedLoopAnalysis, CompensatorKind, ControlConfig, ControlMode};
+use crate::control::{ClosedLoopAnalysis, ControlConfig, ControlMode};
 use crate::math::fmt_num;
-use crate::systems::{Drive, Lab, Trace, Waveform};
+use crate::systems::{Drive, Lab, Trace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportKind {
@@ -32,6 +34,20 @@ impl ExportKind {
         match self {
             Self::Csv => "csv",
             Self::Julia => "jl",
+        }
+    }
+
+    fn filter_name(self) -> &'static str {
+        match self {
+            Self::Csv => "Datos CSV (*.csv)",
+            Self::Julia => "Script Julia (*.jl)",
+        }
+    }
+
+    fn dialog_title(self) -> &'static str {
+        match self {
+            Self::Csv => "Guardar traza como CSV",
+            Self::Julia => "Guardar análisis como script Julia",
         }
     }
 }
@@ -69,11 +85,25 @@ fn sanitize_unit(unit: &str) -> String {
 }
 
 fn export_dir() -> io::Result<PathBuf> {
+    // Android no puede escribir en el directorio de trabajo: `android_main`
+    // fija aquí la carpeta privada de la app antes de arrancar la interfaz.
+    if let Some(base) = EXPORT_BASE.get() {
+        fs::create_dir_all(base)?;
+        return Ok(base.clone());
+    }
     let base = std::env::current_dir()
         .unwrap_or_else(|_| std::env::temp_dir())
         .join("exports");
     fs::create_dir_all(&base)?;
     Ok(base)
+}
+
+static EXPORT_BASE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Fija la carpeta de exportación (se usa en Android, donde el directorio de
+/// trabajo no es escribible).
+pub fn set_export_base(path: PathBuf) {
+    let _ = EXPORT_BASE.set(path);
 }
 
 fn timestamp() -> u64 {
@@ -84,18 +114,67 @@ fn timestamp() -> u64 {
 }
 
 fn target_path(lab: Lab, kind: ExportKind) -> io::Result<PathBuf> {
-    Ok(export_dir()?.join(format!(
+    Ok(export_dir()?.join(default_file_name(lab, kind)))
+}
+
+fn default_file_name(lab: Lab, kind: ExportKind) -> String {
+    format!(
         "sysdynamicraft_{}_{}.{}",
         slug(lab),
         timestamp(),
         kind.extension()
-    )))
+    )
 }
 
-/// Exporta la traza muestreada a CSV.
-pub fn write_csv(lab: Lab, trace: &Trace) -> io::Result<ExportedFile> {
-    let path = target_path(lab, ExportKind::Csv)?;
-    let file = File::create(&path)?;
+/// Garantiza que el archivo elegido en el diálogo tenga la extensión correcta.
+fn with_extension(mut path: PathBuf, kind: ExportKind) -> PathBuf {
+    if path.extension().is_none() {
+        path.set_extension(kind.extension());
+    }
+    path
+}
+
+#[cfg(not(target_os = "android"))]
+fn choose_save_path(lab: Lab, kind: ExportKind) -> Option<PathBuf> {
+    let mut dialog = rfd::FileDialog::new()
+        .set_title(kind.dialog_title())
+        .set_file_name(default_file_name(lab, kind))
+        .add_filter(kind.filter_name(), &[kind.extension()]);
+    if let Ok(dir) = export_dir() {
+        dialog = dialog.set_directory(dir);
+    }
+    dialog.save_file().map(|path| with_extension(path, kind))
+}
+
+#[cfg(target_os = "android")]
+fn choose_save_path(_lab: Lab, _kind: ExportKind) -> Option<PathBuf> {
+    // Android no expone el diálogo nativo de escritorio; se usa `./exports/`.
+    None
+}
+
+/// Devuelve `None` si el usuario cancela el diálogo de guardado.
+fn resolve_path(lab: Lab, kind: ExportKind) -> io::Result<Option<PathBuf>> {
+    if let Some(path) = choose_save_path(lab, kind) {
+        return Ok(Some(path));
+    }
+    if cfg!(target_os = "android") {
+        target_path(lab, kind).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+/// Exporta la traza muestreada a CSV, pidiendo la ruta al usuario.
+pub fn save_csv(lab: Lab, trace: &Trace) -> io::Result<Option<ExportedFile>> {
+    let Some(path) = resolve_path(lab, ExportKind::Csv)? else {
+        return Ok(None);
+    };
+    write_csv_to(&path, lab, trace).map(Some)
+}
+
+/// Escribe la traza CSV en una ruta concreta.
+pub fn write_csv_to(path: &Path, lab: Lab, trace: &Trace) -> io::Result<ExportedFile> {
+    let file = File::create(path)?;
     let mut out = BufWriter::new(file);
     let input = sanitize_unit(lab.input_unit());
     let output = sanitize_unit(lab.output_unit());
@@ -113,14 +192,31 @@ pub fn write_csv(lab: Lab, trace: &Trace) -> io::Result<ExportedFile> {
     }
     out.flush()?;
     Ok(ExportedFile {
-        path,
+        path: path.to_path_buf(),
         rows: trace.len(),
     })
 }
 
-/// Exporta un script Julia autocontenido que reproduce la simulación actual
-/// (planta, excitación y controlador) y escribe su propio CSV.
-pub fn write_julia(
+/// Exporta un script de análisis Julia con el formato visual del laboratorio:
+/// `ControlSystems.jl` construye la planta, el controlador y los márgenes;
+/// `Plots.jl` dibuja la respuesta al escalón, el lugar de las raíces y el Bode.
+pub fn save_julia(
+    lab: Lab,
+    analysis: &Analysis,
+    control: &ControlConfig,
+    drive: &Drive,
+    closed: Option<&ClosedLoopAnalysis>,
+    trace: &Trace,
+) -> io::Result<Option<ExportedFile>> {
+    let Some(path) = resolve_path(lab, ExportKind::Julia)? else {
+        return Ok(None);
+    };
+    write_julia_to(&path, lab, analysis, control, drive, closed, trace).map(Some)
+}
+
+/// Escribe el script Julia en una ruta concreta.
+pub fn write_julia_to(
+    path: &Path,
     lab: Lab,
     analysis: &Analysis,
     control: &ControlConfig,
@@ -128,12 +224,11 @@ pub fn write_julia(
     closed: Option<&ClosedLoopAnalysis>,
     trace: &Trace,
 ) -> io::Result<ExportedFile> {
-    let path = target_path(lab, ExportKind::Julia)?;
     let script = julia_script(lab, analysis, control, drive, closed, trace);
-    fs::write(&path, script)?;
+    fs::write(path, script)?;
     Ok(ExportedFile {
-        path,
-        rows: trace.len(),
+        path: path.to_path_buf(),
+        rows: 0,
     })
 }
 
@@ -154,266 +249,12 @@ fn jl_vec(values: &[f64]) -> String {
     format!("[{body}]")
 }
 
-fn jl_matrix(analysis: &Analysis) -> String {
-    let a = &analysis.ss.a;
-    let mut rows = Vec::with_capacity(a.rows);
-    for r in 0..a.rows {
-        let row = (0..a.cols)
-            .map(|c| jl_f64(a.get(r, c)))
-            .collect::<Vec<_>>()
-            .join(" ");
-        rows.push(row);
-    }
-    format!("[{}]", rows.join("; "))
-}
-
 fn jl_mode(mode: ControlMode) -> &'static str {
     match mode {
         ControlMode::Off => "off",
         ControlMode::Pid => "pid",
         ControlMode::LeadLag => "leadlag",
     }
-}
-
-fn jl_comp(kind: CompensatorKind) -> &'static str {
-    match kind {
-        CompensatorKind::Lead => "lead",
-        CompensatorKind::Lag => "lag",
-    }
-}
-
-fn jl_waveform(waveform: Waveform) -> &'static str {
-    match waveform {
-        Waveform::Step => "step",
-        Waveform::Sine => "sine",
-        Waveform::Square => "square",
-        Waveform::Triangle => "triangle",
-    }
-}
-
-fn julia_script(
-    lab: Lab,
-    analysis: &Analysis,
-    control: &ControlConfig,
-    drive: &Drive,
-    closed: Option<&ClosedLoopAnalysis>,
-    trace: &Trace,
-) -> String {
-    let t_end = trace
-        .t
-        .last()
-        .copied()
-        .filter(|t| t.is_finite() && *t > 0.5)
-        .unwrap_or(8.0)
-        .clamp(1.0, 60.0);
-    let reference_scale = if control.is_closed_loop() {
-        analysis
-            .metrics
-            .dc_gain
-            .filter(|v| v.is_finite() && v.abs() > 1e-12)
-            .unwrap_or(1.0)
-    } else {
-        1.0
-    };
-    let (pm, gm) = match closed {
-        Some(c) => (c.phase_margin_deg, c.gain_margin_db),
-        None if !control.is_closed_loop() => (
-            analysis.metrics.phase_margin_deg,
-            analysis.metrics.gain_margin_db,
-        ),
-        None => (None, None),
-    };
-    let tf = closed.map(|c| &c.closed_tf).unwrap_or(&analysis.tf);
-    let mut s = String::new();
-    s.push_str("# Script generado por SysDynamiCraft\n");
-    s.push_str(&format!("# Laboratorio: {} ({})\n", lab.title(), slug(lab)));
-    s.push_str(&format!(
-        "# Entrada: {} · salida: {}\n",
-        lab.input_name(),
-        lab.output_name()
-    ));
-    s.push_str(&format!(
-        "# Planta H(s) = [{}] / [{}]\n",
-        fmt_poly_ascii(&analysis.tf.num.c, "s"),
-        fmt_poly_ascii(&analysis.tf.den.c, "s")
-    ));
-    if control.is_closed_loop() {
-        if closed.is_some() {
-            s.push_str(&format!(
-                "# Controlador: {} · lazo cerrado T(s) = [{}] / [{}]\n",
-                control.mode.label(),
-                fmt_poly_ascii(&tf.num.c, "s"),
-                fmt_poly_ascii(&tf.den.c, "s")
-            ));
-        } else {
-            s.push_str(&format!("# Controlador: {}\n", control.mode.label()));
-        }
-    }
-    s.push_str(&format!(
-        "# Margen de fase: {} · margen de ganancia: {}\n",
-        pm.map(|v| format!("{v:.2}°"))
-            .unwrap_or_else(|| "—".to_string()),
-        gm.map(|v| format!("{v:.2} dB"))
-            .unwrap_or_else(|| "—".to_string())
-    ));
-    s.push_str("#\n# Uso: julia --startup-file=no <archivo>.jl\n\n");
-    s.push_str("using LinearAlgebra\nusing Printf\n\n");
-    s.push_str(&format!("const LAB = \"{}\"\n", lab.title()));
-    s.push_str(&format!("const SLUG = \"{}\"\n", slug(lab)));
-    s.push_str(&format!("const INPUT_NAME = \"{}\"\n", lab.input_name()));
-    s.push_str(&format!("const OUTPUT_NAME = \"{}\"\n", lab.output_name()));
-    s.push_str(&format!("const A = {}\n", jl_matrix(analysis)));
-    s.push_str(&format!("const B = {}\n", jl_vec(&analysis.ss.b)));
-    s.push_str(&format!("const C = {}\n", jl_vec(&analysis.ss.c)));
-    s.push_str(&format!("const D = {}\n", jl_f64(analysis.ss.d)));
-    s.push_str(&format!("const N = {}\n", analysis.order()));
-    s.push_str("\n# Excitación y duración de la simulación.\n");
-    s.push_str(&format!(
-        "const WAVEFORM = :{}\n",
-        jl_waveform(drive.waveform)
-    ));
-    s.push_str(&format!("const AMPLITUDE = {}\n", jl_f64(drive.amplitude)));
-    s.push_str(&format!("const FREQUENCY = {}\n", jl_f64(drive.frequency)));
-    s.push_str(&format!("const T_END = {}\n", jl_f64(t_end)));
-    s.push_str("const DT = 1.0 / 6000.0\nconst SAMPLE = 1.0 / 240.0\n\n");
-    s.push_str("# Controlador.\n");
-    s.push_str(&format!(
-        "const CONTROL_MODE = :{}\n",
-        jl_mode(control.mode)
-    ));
-    s.push_str(&format!("const KP = {}\n", jl_f64(control.kp)));
-    s.push_str(&format!("const KI = {}\n", jl_f64(control.ki)));
-    s.push_str(&format!("const KD = {}\n", jl_f64(control.kd)));
-    s.push_str(&format!("const TAU_D = {}\n", jl_f64(control.tau_d)));
-    s.push_str(&format!("const COMP_KIND = :{}\n", jl_comp(control.kind)));
-    s.push_str(&format!(
-        "const COMP_GAIN = {}\n",
-        jl_f64(control.comp_gain)
-    ));
-    s.push_str(&format!(
-        "const COMP_ZERO = {}\n",
-        jl_f64(control.comp_zero)
-    ));
-    s.push_str(&format!(
-        "const COMP_POLE = {}\n",
-        jl_f64(control.comp_pole)
-    ));
-    s.push_str(&format!("const SATURATION = {}\n", control.saturation));
-    s.push_str(&format!("const U_MIN = {}\n", jl_f64(control.u_min)));
-    s.push_str(&format!("const U_MAX = {}\n", jl_f64(control.u_max)));
-    s.push_str(&format!("const ANTI_WINDUP = {}\n", control.anti_windup));
-    s.push_str(&format!(
-        "const REFERENCE_SCALE = {}\n\n",
-        jl_f64(reference_scale)
-    ));
-    s.push_str(
-        r#"function drive_value(t)
-    t < 0.0 && return 0.0
-    w = 2pi * FREQUENCY
-    raw = if WAVEFORM == :step
-        1.0
-    elseif WAVEFORM == :sine
-        sin(w * t)
-    elseif WAVEFORM == :square
-        sin(w * t) >= 0.0 ? 1.0 : -1.0
-    else
-        (2.0 / pi) * asin(clamp(sin(w * t), -1.0, 1.0))
-    end
-    return AMPLITUDE * raw
-end
-
-mutable struct ControllerState
-    integral::Float64
-    derivative::Float64
-    comp_state::Float64
-    initialized::Bool
-end
-
-ControllerState() = ControllerState(0.0, 0.0, 0.0, false)
-
-function clip_control(u)
-    SATURATION || return (u, false)
-    lo = min(U_MIN, U_MAX)
-    hi = max(U_MIN, U_MAX)
-    u > hi && return (hi, true)
-    u < lo && return (lo, true)
-    return (u, false)
-end
-
-function controller_step!(st, reference, output, h)
-    CONTROL_MODE == :off && return (reference, reference - output, false)
-    e = reference - output
-    if !st.initialized
-        st.integral = 0.0
-        st.derivative = e
-        st.comp_state = 0.0
-        st.initialized = true
-    end
-    if CONTROL_MODE == :pid
-        tau = max(TAU_D, 1.0e-4)
-        d = abs(KD) > 1.0e-15 ? KD / tau * (e - st.derivative) : 0.0
-        candidate = st.integral + h * e
-        raw = KP * e + KI * candidate + d
-        u, saturated = clip_control(raw)
-        blocked = saturated && ((raw > U_MAX && e > 0.0) || (raw < U_MIN && e < 0.0))
-        if !ANTI_WINDUP || !blocked
-            st.integral = candidate
-        end
-        alpha = exp(-h / tau)
-        st.derivative = e + (st.derivative - e) * alpha
-        return (u, e, saturated)
-    end
-    # Compensador de adelanto/atraso: C(s) = K·(s+z)/(s+p).
-    p = max(COMP_POLE, 1.0e-4)
-    alpha = exp(-p * h)
-    raw = COMP_GAIN * e + COMP_GAIN * (COMP_ZERO - p) * st.comp_state
-    u, saturated = clip_control(raw)
-    st.comp_state = st.comp_state * alpha + e * (1.0 - alpha) / p
-    return (u, e, saturated)
-end
-
-function rk4_step(x, h, u)
-    k1 = A * x + B * u
-    k2 = A * (x + 0.5h * k1) + B * u
-    k3 = A * (x + 0.5h * k2) + B * u
-    k4 = A * (x + h * k3) + B * u
-    return x + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
-end
-
-function simulate()
-    csv_path = joinpath(@__DIR__, "sysdynamicraft_$(SLUG)_sim.csv")
-    x = zeros(N)
-    ctrl = ControllerState()
-    t = 0.0
-    acc = 0.0
-    samples = 0
-    open(csv_path, "w") do io
-        println(io, "time_s,reference,output,control_effort,saturated")
-        while t <= T_END + 1.0e-12
-            raw = drive_value(t)
-            reference = CONTROL_MODE == :off ? raw : raw * REFERENCE_SCALE
-            y = dot(C, x)
-            u, _, sat = controller_step!(ctrl, reference, y, DT)
-            u = isfinite(u) ? u : 0.0
-            x = rk4_step(x, DT, u)
-            acc += DT
-            if acc >= SAMPLE - 1.0e-12
-                acc -= SAMPLE
-                @printf(io, "%.9f,%.9f,%.9f,%.9f,%d\n",
-                    t, reference, y, u, sat ? 1 : 0)
-                samples += 1
-            end
-            t += DT
-        end
-    end
-    @printf("SysDynamiCraft · %s: %d muestras → %s\n", LAB, samples, csv_path)
-    @printf("Estado final: x = %s\n", string(x))
-end
-
-simulate()
-"#,
-    );
-    s
 }
 
 fn fmt_poly_ascii(coeffs: &[f64], variable: &str) -> String {
@@ -439,10 +280,264 @@ fn fmt_poly_ascii(coeffs: &[f64], variable: &str) -> String {
     }
 }
 
+fn julia_script(
+    lab: Lab,
+    analysis: &Analysis,
+    control: &ControlConfig,
+    drive: &Drive,
+    closed: Option<&ClosedLoopAnalysis>,
+    trace: &Trace,
+) -> String {
+    let t_end = trace
+        .t
+        .last()
+        .copied()
+        .filter(|t| t.is_finite() && *t > 1.0)
+        .unwrap_or(12.0)
+        .clamp(4.0, 30.0);
+    let ts = analysis.discrete.ts;
+    let closed_loop = control.is_closed_loop();
+    let controller = if closed_loop {
+        control.controller_tf()
+    } else {
+        None
+    };
+    let tf = closed.map(|c| &c.closed_tf).unwrap_or(&analysis.tf);
+    let (pm, gm) = match closed {
+        Some(c) => (c.phase_margin_deg, c.gain_margin_db),
+        None if !closed_loop => (
+            analysis.metrics.phase_margin_deg,
+            analysis.metrics.gain_margin_db,
+        ),
+        None => (None, None),
+    };
+    let mode_label = if closed_loop {
+        control.mode.label()
+    } else {
+        "Lazo abierto"
+    };
+
+    let mut s = String::new();
+    s.push_str("# Script generado por SysDynamiCraft 0.4.2\n");
+    s.push_str(&format!("# Laboratorio: {} ({})\n", lab.title(), slug(lab)));
+    s.push_str(&format!(
+        "# Entrada: {} · salida: {}\n",
+        lab.input_name(),
+        lab.output_name()
+    ));
+    s.push_str(&format!(
+        "# Planta P(s) = [{}] / [{}]\n",
+        fmt_poly_ascii(&analysis.tf.num.c, "s"),
+        fmt_poly_ascii(&analysis.tf.den.c, "s")
+    ));
+    s.push_str(&format!("# Control: {mode_label}\n"));
+    if closed_loop {
+        s.push_str(&format!(
+            "# Lazo cerrado T(s) = [{}] / [{}]\n",
+            fmt_poly_ascii(&tf.num.c, "s"),
+            fmt_poly_ascii(&tf.den.c, "s")
+        ));
+    }
+    s.push_str(&format!(
+        "# Márgenes calculados por la app: fase {} · ganancia {}\n",
+        pm.map(|v| format!("{v:.2}°"))
+            .unwrap_or_else(|| "—".to_string()),
+        gm.map(|v| format!("{v:.2} dB"))
+            .unwrap_or_else(|| "—".to_string())
+    ));
+    s.push_str(&format!(
+        "# Excitación registrada: {} · amplitud {} · frecuencia {} Hz\n",
+        drive.waveform.label(),
+        fmt_num(drive.amplitude),
+        fmt_num(drive.frequency)
+    ));
+    s.push_str("#\n");
+    s.push_str("# Requiere Julia 1.9+ y los paquetes ControlSystems y Plots:\n");
+    s.push_str("#   julia -e 'using Pkg; Pkg.add([\"ControlSystems\", \"Plots\"])'\n");
+    s.push_str("#\n");
+    s.push_str("# Uso:\n");
+    s.push_str("#   julia --startup-file=no <archivo>.jl\n");
+    s.push_str("# El script guarda la figura como PNG junto al archivo.\n\n");
+
+    s.push_str("using ControlSystems\nusing Plots\nusing Printf\n\n");
+    s.push_str(
+        r#"# =========================================================
+#  TEMA VISUAL GLOBAL
+# =========================================================
+default(
+    fontfamily               = "sans-serif",
+    titlefontsize            = 13,
+    guidefontsize            = 11,
+    tickfontsize             = 9,
+    legendfontsize           = 9,
+    linewidth                = 2,
+    grid                     = true,
+    gridalpha                = 0.18,
+    gridstyle                = :dot,
+    framestyle               = :box,
+    legend                   = :best,
+    background_color         = :white,
+    background_color_subplot = RGB(0.985, 0.985, 1.0),
+    foreground_color         = RGB(0.15, 0.15, 0.25),
+    dpi                      = 120,
+    markerstrokewidth        = 0,
+)
+
+const BLUE = RGB(0.13, 0.47, 0.85)
+const RED  = RGB(0.85, 0.20, 0.30)
+const GRAY = RGB(0.55, 0.55, 0.60)
+
+"#,
+    );
+
+    s.push_str("# =========================================================\n");
+    s.push_str("#  1. PLANTA Y CONTROLADOR\n");
+    s.push_str("# =========================================================\n");
+    s.push_str("s = tf(\"s\")\n\n");
+    s.push_str(&format!(
+        "# P(s) = {} / {}\n",
+        fmt_poly_ascii(&analysis.tf.num.c, "s"),
+        fmt_poly_ascii(&analysis.tf.den.c, "s")
+    ));
+    s.push_str(&format!(
+        "P = tf({}, {})\n\n",
+        jl_vec(&analysis.tf.num.c),
+        jl_vec(&analysis.tf.den.c)
+    ));
+    s.push_str(&format!(
+        "const CONTROL_MODE = :{}\n",
+        jl_mode(control.mode)
+    ));
+    s.push_str(&format!("const T_END = {}\n", jl_f64(t_end)));
+    s.push_str(&format!("const TS = {}\n\n", jl_f64(ts)));
+    if let Some(controller) = controller.as_ref() {
+        s.push_str(&format!(
+            "# C(s) = {} / {}\n",
+            fmt_poly_ascii(&controller.num.c, "s"),
+            fmt_poly_ascii(&controller.den.c, "s")
+        ));
+        s.push_str(&format!(
+            "C = tf({}, {})\n",
+            jl_vec(&controller.num.c),
+            jl_vec(&controller.den.c)
+        ));
+    } else {
+        s.push_str("# Sin controlador activo: la planta se analiza en lazo abierto.\n");
+        s.push_str("C = tf([1.0], [1.0])\n");
+    }
+    s.push_str(
+        r#"
+L = P * C
+T = CONTROL_MODE == :off ? P : feedback(L, 1)
+
+# =========================================================
+#  2. MÁRGENES DE ESTABILIDAD
+# =========================================================
+m = try
+    margin(L)
+catch err
+    @warn "No se pudieron calcular los márgenes de estabilidad" exception = err
+    nothing
+end
+
+if m === nothing
+    println("\nNo se pudieron calcular los márgenes de estabilidad.")
+else
+    gm_dB = 20 * log10(m.gm[1])
+    w_gm  = m.wgm[1]
+    pm_deg = m.pm[1]
+    w_pm   = m.wpm[1]
+
+    println("\n" * "═"^58)
+    println("              ANÁLISIS DEL SISTEMA DE CONTROL")
+    println("═"^58)
+    @printf("  Polos en lazo cerrado : %s\n", round.(poles(T), digits = 3))
+
+    if m.gm[1] > 1.0e6 || m.gm[1] != m.gm[1]
+        println("  Margen de Ganancia    :    ∞ dB     (sin cruce de −180°)")
+    else
+        @printf("  Margen de Ganancia    : %6.2f dB    @ %5.2f rad/s\n", gm_dB, w_gm)
+    end
+    @printf("  Margen de Fase        : %6.2f °     @ %5.2f rad/s\n", pm_deg, w_pm)
+end
+
+# =========================================================
+#  3. RESPUESTA AL ESCALÓN Y MÉTRICAS
+# =========================================================
+step_response = step(T, T_END)
+info = try
+    stepinfo(step_response)
+catch err
+    @warn "No se pudo calcular stepinfo" exception = err
+    nothing
+end
+if info !== nothing
+    @printf("  Sobreimpulso          : %6.2f %%\n", info.overshoot)
+    @printf("  Tiempo de asentam.    : %6.3f s\n", info.settlingtime)
+    println("═"^58)
+end
+
+# =========================================================
+#  4. DISCRETIZACIÓN
+# =========================================================
+Pd = c2d(P, TS, :zoh)
+Cd = c2d(C, TS, :tustin)
+Td = CONTROL_MODE == :off ? Pd : feedback(Pd * Cd, 1)
+
+# =========================================================
+#  5. PANEL GRÁFICO
+# =========================================================
+dc = abs(dcgain(T))
+ymax = max(1.25, 1.6 * dc)
+
+p1 = plot(title  = "Respuesta al Escalón",
+          xlabel = "Tiempo (s)", ylabel = "Amplitud",
+          legend = :bottomright,
+          xlims  = (0, min(T_END, 12.0)), ylims = (0, ymax))
+
+plot!(p1, step(P, T_END), label = "P(s)  (lazo abierto)",
+      lw = 2, ls = :dash, color = GRAY, alpha = 0.9)
+plot!(p1, step(T, T_END), label = "T(s)  (control)",
+      lw = 2.6, color = BLUE, alpha = 0.95)
+plot!(p1, step(Td, T_END), label = "Td(z) (digital)",
+      lw = 1.8, ls = :dot, color = RED, alpha = 0.95)
+
+hline!(p1, [1.0], ls = :dashdot, color = :black, alpha = 0.30,
+       label = "Referencia", lw = 1)
+
+if info !== nothing
+    annotate!(p1, min(T_END * 0.55, 6.0), ymax * 0.92,
+        text("OS = $(round(info.overshoot, digits=1))%   |   tₛ = $(round(info.settlingtime, digits=2)) s",
+             9, :gray30))
+end
+
+p2 = rlocusplot(P, title = "Lugar de las Raíces",
+                   xlabel = "σ", ylabel = "jω")
+
+p3 = marginplot(L, title = "Bode — Márgenes de Estabilidad")
+
+layout = @layout [ a{0.42h} ; b{0.5w} c ]
+fig = plot(p1, p2, p3,
+           layout             = layout,
+           size               = (1200, 900),
+           plot_title         = "Análisis de Sistema con Controlador",
+           plot_titlefontsize = 16)
+
+png_path = joinpath(@__DIR__, splitext(basename(@__FILE__))[1] * "_analisis.png")
+savefig(fig, png_path)
+@printf("\nFigura guardada en: %s\n", png_path)
+
+display(fig)
+gui()
+"#,
+    );
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::systems::Drive;
+    use crate::systems::rlc::RlcSystem;
 
     fn sample_trace() -> Trace {
         let mut trace = Trace::default();
@@ -476,22 +571,26 @@ mod tests {
     }
 
     #[test]
-    fn julia_script_has_state_space_and_controller() {
+    fn julia_script_uses_control_systems_and_plots() {
         let system = crate::systems::rlc::RlcSystem::new();
         let trace = sample_trace();
         let script = julia_script(
             Lab::Rlc,
             &system.model.analysis,
             &system.sim.control,
-            &Drive::new(Waveform::Step, 12.0, 1.0),
+            &Drive::new(crate::systems::Waveform::Step, 12.0, 1.0),
             None,
             &trace,
         );
-        assert!(script.contains("const A = ["));
+        assert!(script.contains("using ControlSystems"));
+        assert!(script.contains("using Plots"));
+        assert!(script.contains("P = tf("));
+        assert!(script.contains("rlocusplot"));
+        assert!(script.contains("marginplot"));
+        assert!(script.contains("stepinfo"));
         assert!(script.contains("const CONTROL_MODE = :off"));
-        assert!(script.contains("function rk4_step"));
         assert!(!script.contains("NaN"));
-        assert!(!script.contains("inf"));
+        assert!(!script.contains("Inf"));
     }
 
     #[test]
@@ -508,13 +607,13 @@ mod tests {
             Lab::Rlc,
             &system.model.analysis,
             &control,
-            &Drive::new(Waveform::Step, 12.0, 1.0),
+            &Drive::new(crate::systems::Waveform::Step, 12.0, 1.0),
             Some(&closed),
             &sample_trace(),
         );
         assert!(script.contains("const CONTROL_MODE = :pid"));
-        assert!(script.contains("const KP = 2.5"));
-        assert!(script.contains("REFERENCE_SCALE"));
+        assert!(script.contains("C = tf("));
+        assert!(script.contains("feedback"));
     }
 
     #[test]
@@ -524,5 +623,64 @@ mod tests {
             assert!(!fmt_poly_ascii(&[1.0, -2.0, 3.0], "s").is_empty());
         }
         assert_eq!(fmt_poly_ascii(&[], "s"), "0");
+    }
+
+    #[test]
+    fn extension_is_appended_when_missing() {
+        let path = with_extension(PathBuf::from("mi_exportacion"), ExportKind::Csv);
+        assert_eq!(path.extension().and_then(|e| e.to_str()), Some("csv"));
+        let path = with_extension(PathBuf::from("analisis.jl"), ExportKind::Julia);
+        assert_eq!(path.extension().and_then(|e| e.to_str()), Some("jl"));
+    }
+
+    #[test]
+    fn csv_writes_to_the_chosen_path() {
+        let path = std::env::temp_dir().join(format!(
+            "sysdynamicraft_test_{}_{}.csv",
+            std::process::id(),
+            timestamp()
+        ));
+        let file = write_csv_to(&path, Lab::Rlc, &sample_trace()).unwrap();
+        assert_eq!(file.rows, 2);
+        assert_eq!(file.path, path);
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("time_s,reference_V,output_V"));
+        assert_eq!(text.lines().count(), 3);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn julia_export_is_generated_for_every_lab() {
+        for lab in Lab::ALL {
+            let analysis = match lab {
+                Lab::Rlc => RlcSystem::new().model.analysis,
+                Lab::Mas => crate::systems::mas::MasSystem::new().model.analysis,
+                Lab::Motor => crate::systems::motor::MotorSystem::new().model.analysis,
+                Lab::Pneumatic => {
+                    crate::systems::fluid::FluidSystem::new(
+                        crate::systems::fluid::FluidKind::Pneumatic,
+                    )
+                    .model
+                    .analysis
+                }
+                Lab::Hydraulic => {
+                    crate::systems::fluid::FluidSystem::new(
+                        crate::systems::fluid::FluidKind::Hydraulic,
+                    )
+                    .model
+                    .analysis
+                }
+            };
+            let script = julia_script(
+                lab,
+                &analysis,
+                &ControlConfig::default(),
+                &Drive::new(crate::systems::Waveform::Step, 1.0, 1.0),
+                None,
+                &sample_trace(),
+            );
+            assert!(script.contains("using ControlSystems"));
+            assert!(!script.contains("NaN"));
+        }
     }
 }

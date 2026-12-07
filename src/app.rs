@@ -37,6 +37,38 @@ enum GlobalView {
     Diagram,
 }
 
+/// Paneles de la interfaz móvil. Cada uno ocupa toda la pantalla y se navega
+/// con chips compactos, en lugar de las tres columnas del escritorio.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum MobilePane {
+    #[default]
+    Physics,
+    Controls,
+    Scope,
+    Analysis,
+    Diagram,
+}
+
+impl MobilePane {
+    const ALL: [Self; 5] = [
+        Self::Physics,
+        Self::Controls,
+        Self::Scope,
+        Self::Analysis,
+        Self::Diagram,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Physics => "Física",
+            Self::Controls => "Control",
+            Self::Scope => "Scope",
+            Self::Analysis => "Análisis",
+            Self::Diagram => "Bloques",
+        }
+    }
+}
+
 struct ControlCache {
     lab: Lab,
     key: u64,
@@ -149,6 +181,13 @@ pub struct SysDynamicsApp {
     open_shadow: Option<ScopeShadow>,
     sensor: SensorConfig,
     lang: Lang,
+    /// Instante seleccionado para revisar el historial con la simulación en
+    /// pausa. `None` significa seguir la traza en vivo.
+    history: Option<f64>,
+    mobile_pane: MobilePane,
+    /// Generación de entrada a la vista de diagramas. Cambia el identificador
+    /// del área de scroll para que cada visita empiece arriba del todo.
+    diagram_visit: u64,
 }
 
 impl SysDynamicsApp {
@@ -193,6 +232,9 @@ impl SysDynamicsApp {
             open_shadow: None,
             sensor: SensorConfig::default_for(lab),
             lang: Lang::default(),
+            history: None,
+            mobile_pane: MobilePane::default(),
+            diagram_visit: 0,
         }
     }
 
@@ -207,35 +249,38 @@ impl SysDynamicsApp {
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
+                            let narrow = ui.available_width() < 700.0;
                             let (logo_rect, _) =
-                                ui.allocate_exact_size(Vec2::splat(58.0), Sense::hover());
+                                ui.allocate_exact_size(Vec2::splat(if narrow { 42.0 } else { 58.0 }), Sense::hover());
                             draw_logo(ui.painter(), logo_rect);
                             ui.add_space(8.0);
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 1.0;
                                 ui.label(
                                     RichText::new("SysDynamiCraft")
-                                        .font(semi(28.0))
+                                        .font(semi(if narrow { 21.0 } else { 28.0 }))
                                         .color(TEXT),
                                 );
                                 ui.label(
                                     RichText::new(i18n::t(
                                         "LABORATORIO INTERACTIVO DE SISTEMAS DINÁMICOS",
                                     ))
-                                    .font(semi(9.0))
+                                    .font(semi(if narrow { 7.6 } else { 9.0 }))
                                     .color(MUTED)
                                     .extra_letter_spacing(1.4),
                                 );
                             });
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                badge(
-                                    ui,
-                                    concat!("v", env!("CARGO_PKG_VERSION")),
-                                    ACCENT,
-                                    ACCENT_DEEP,
-                                );
-                                badge(ui, "RUST · EGUI", CYAN, CYAN_DEEP);
-                                badge(ui, i18n::t("5 LABORATORIOS"), VIOLET, VIOLET_DEEP);
+                                if !narrow {
+                                    badge(
+                                        ui,
+                                        concat!("v", env!("CARGO_PKG_VERSION")),
+                                        ACCENT,
+                                        ACCENT_DEEP,
+                                    );
+                                    badge(ui, "RUST · EGUI", CYAN, CYAN_DEEP);
+                                    badge(ui, i18n::t("5 LABORATORIOS"), VIOLET, VIOLET_DEEP);
+                                }
                                 let mut lang = self.lang;
                                 egui::ComboBox::from_id_salt("launcher-language")
                                     .width(46.0)
@@ -275,10 +320,16 @@ impl SysDynamicsApp {
                         ui.add_space(12.0);
 
                         let width = ui.available_width();
-                        let columns = if width > 1050.0 { 3 } else { 2 };
+                        let columns = if width > 1050.0 {
+                            3
+                        } else if width >= 680.0 {
+                            2
+                        } else {
+                            1
+                        };
                         let card_w = ((width - (columns as f32 - 1.0) * 12.0)
                             / columns as f32)
-                            .clamp(300.0, 470.0);
+                            .clamp(260.0, 470.0);
                         for row_start in (0..Lab::ALL.len()).step_by(columns) {
                             ui.horizontal(|ui| {
                                 for &lab in Lab::ALL
@@ -458,6 +509,9 @@ impl SysDynamicsApp {
         if self.global_view == view {
             return;
         }
+        if view == GlobalView::Diagram {
+            self.diagram_visit = self.diagram_visit.wrapping_add(1);
+        }
         self.global_view = view;
         self.open_shadow = None;
         self.accumulator = 0.0;
@@ -536,14 +590,14 @@ impl SysDynamicsApp {
             let drive = self.active_drive();
             let closed = self.control_cache.as_ref().and_then(|c| c.data.as_ref());
             match kind {
-                ExportKind::Csv => export::write_csv(lab, trace),
+                ExportKind::Csv => export::save_csv(lab, trace),
                 ExportKind::Julia => {
-                    export::write_julia(lab, analysis, control, drive, closed, trace)
+                    export::save_julia(lab, analysis, control, drive, closed, trace)
                 }
             }
         };
         self.toast = Some(match result {
-            Ok(file) => (
+            Ok(Some(file)) => (
                 format!(
                     "{} · {} · {}",
                     kind.label(),
@@ -555,6 +609,10 @@ impl SysDynamicsApp {
                     }
                 ),
                 Instant::now() + Duration::from_millis(4200),
+            ),
+            Ok(None) => (
+                "Exportación cancelada".to_string(),
+                Instant::now() + Duration::from_millis(2200),
             ),
             Err(error) => (
                 format!("No se pudo exportar: {error}"),
@@ -584,14 +642,17 @@ impl SysDynamicsApp {
         }
         self.open_shadow = None;
         self.accumulator = 0.0;
+        self.history = None;
     }
 
     fn switch_lab(&mut self, lab: Lab) {
         let was_launcher = self.launcher;
         self.launcher = false;
+        self.history = None;
         if was_launcher {
             self.playing = true;
             self.global_view = GlobalView::Systems;
+            self.mobile_pane = MobilePane::Physics;
             self.last_tick = Instant::now();
             self.accumulator = 0.0;
         }
@@ -610,6 +671,7 @@ impl SysDynamicsApp {
     fn open_launcher(&mut self) {
         self.launcher = true;
         self.playing = false;
+        self.history = None;
         self.accumulator = 0.0;
         self.last_tick = Instant::now();
     }
@@ -706,6 +768,9 @@ impl SysDynamicsApp {
         });
         if space {
             self.playing = !self.playing;
+            if self.playing {
+                self.history = None;
+            }
             self.accumulator = 0.0;
         }
         if reset {
@@ -792,11 +857,7 @@ impl SysDynamicsApp {
                         let mut lang = self.lang;
                         egui::ComboBox::from_id_salt("language")
                             .width(46.0)
-                            .selected_text(
-                                RichText::new(lang.code())
-                                    .font(semi(9.0))
-                                    .color(ACCENT),
-                            )
+                            .selected_text(RichText::new(lang.code()).font(semi(9.0)).color(ACCENT))
                             .show_ui(ui, |ui| {
                                 for option in Lang::ALL {
                                     ui.selectable_value(&mut lang, option, option.name());
@@ -836,35 +897,6 @@ impl SysDynamicsApp {
                             }
                             ui.add_space(2.0);
                         }
-                    } else {
-                        let (view_name, view_color) = match self.global_view {
-                            GlobalView::Scope => ("Osciloscopio y control", CYAN),
-                            GlobalView::Diagram => ("Diagrama de bloques", VIOLET),
-                            GlobalView::Systems => ("Sistemas dinámicos", ACCENT),
-                        };
-                        ui.label(
-                            RichText::new(i18n::t("VISTA"))
-                                .font(semi(8.0))
-                                .color(FAINT)
-                                .extra_letter_spacing(0.9),
-                        );
-                        ui.add_space(3.0);
-                        badge(
-                            ui,
-                            i18n::t(view_name),
-                            view_color,
-                            view_color.gamma_multiply(0.08),
-                        );
-                        ui.add_space(8.0);
-                        ui.label(
-                            RichText::new(format!(
-                                "{} · orden {} · la configuración se comparte entre las tres vistas",
-                                self.lab.title(),
-                                order
-                            ))
-                            .size(8.6)
-                            .color(FAINT),
-                        );
                     }
 
                     let remaining = ui.available_width();
@@ -875,6 +907,9 @@ impl SysDynamicsApp {
 
                     if icon_button(ui, "play", playing).clicked() {
                         self.playing = !self.playing;
+                        if self.playing {
+                            self.history = None;
+                        }
                         self.accumulator = 0.0;
                     }
                     ui.add_space(2.0);
@@ -942,7 +977,7 @@ impl SysDynamicsApp {
 
         egui::SidePanel::left("controls-panel")
             .default_width(292.0)
-            .width_range(220.0..=560.0)
+            .width_range(220.0..=420.0)
             .resizable(true)
             .frame(
                 Frame::new()
@@ -1073,8 +1108,8 @@ impl SysDynamicsApp {
             .filter(|cache| cache.lab == lab)
             .and_then(|cache| cache.data.as_ref());
         let action = egui::SidePanel::right("analysis-panel")
-            .default_width(456.0)
-            .width_range(320.0..=760.0)
+            .default_width(430.0)
+            .width_range(320.0..=600.0)
             .resizable(true)
             .frame(
                 Frame::new()
@@ -1156,6 +1191,7 @@ impl SysDynamicsApp {
         let trace = self.active_trace();
         let mut window = self.time_window;
         let mut show_input_local = self.show_input;
+        let mut history = self.history;
         let mut drop_response: Option<egui::Response> = None;
         let pulse = (ctx.input(|i| i.time) * 2.0).sin() as f32 * 0.5 + 0.5;
 
@@ -1164,10 +1200,10 @@ impl SysDynamicsApp {
             .show(ctx, |ui| {
                 let avail = ui.available_height();
                 let gap = 10.0;
-                let min_scope_h = 238.0;
-                let anim_h = ((avail - gap) * 0.575)
-                    .clamp(310.0, 570.0)
-                    .min((avail - gap - min_scope_h).max(150.0));
+                let min_scope_h = 300.0;
+                let anim_h = ((avail - gap) * 0.52)
+                    .clamp(300.0, 540.0)
+                    .min((avail - gap - min_scope_h).max(180.0));
                 let scope_h = (avail - gap - anim_h).max(180.0);
 
                 drop_response = Some(match lab {
@@ -1238,6 +1274,7 @@ impl SysDynamicsApp {
                     show_input,
                     &mut window,
                     &mut show_input_local,
+                    &mut history,
                     playing,
                     closed_loop,
                 );
@@ -1246,6 +1283,7 @@ impl SysDynamicsApp {
 
         self.time_window = window;
         self.show_input = show_input_local;
+        self.history = history;
 
         if let Some(response) = drop_response {
             if let Some(component) = response.dnd_release_payload::<DraggedComponent>() {
@@ -1257,7 +1295,7 @@ impl SysDynamicsApp {
     fn draw_scope_central(&mut self, ctx: &egui::Context) {
         let lab = self.lab;
         let analysis = self.active_analysis();
-        let playing = self.playing;
+        let mut playing = self.playing;
         let pulse = (ctx.input(|i| i.time) * 2.0).sin() as f32 * 0.5 + 0.5;
         let open_dc_gain = analysis.metrics.dc_gain.unwrap_or(1.0);
         let control_trace = self.active_trace();
@@ -1276,6 +1314,7 @@ impl SysDynamicsApp {
         let mut window = self.time_window;
         let mut show_input = self.show_input;
         let mut settings = self.scope_settings.clone();
+        let mut history = self.history;
         let mut action = scope_screen::ScopeAction::default();
 
         egui::CentralPanel::default()
@@ -1283,7 +1322,9 @@ impl SysDynamicsApp {
             .show(ctx, |ui| {
                 // La miniatura es solo contexto: los osciloscopios son los
                 // protagonistas de esta vista y se llevan el resto del alto.
-                let mini_h = 104.0_f32.min((ui.available_height() * 0.20).max(88.0));
+                // Aun así necesita altura suficiente para que la escena no se
+                // aplaste como una franja.
+                let mini_h = 148.0_f32.min((ui.available_height() * 0.24).max(120.0));
                 match lab {
                     Lab::Rlc => {
                         mini::draw_rlc(ui, mini_h, rlc, playing, pulse);
@@ -1309,7 +1350,8 @@ impl SysDynamicsApp {
                         open_trace,
                         control_trace,
                         control,
-                        playing,
+                        playing: &mut playing,
+                        history: &mut history,
                         time_window: &mut window,
                         show_reference: &mut show_input,
                         settings: &mut settings,
@@ -1318,6 +1360,8 @@ impl SysDynamicsApp {
                 );
             });
 
+        self.playing = playing;
+        self.history = history;
         self.time_window = window;
         self.show_input = show_input;
         self.scope_settings = settings;
@@ -1367,9 +1411,448 @@ impl SysDynamicsApp {
             .frame(Frame::new().fill(BG).inner_margin(Margin::same(14)))
             .show(ctx, |ui| {
                 block_diagram::draw_tab(
-                    ui, lab, analysis, control, closed, sensor, waveform, trace,
+                    ui,
+                    lab,
+                    analysis,
+                    control,
+                    closed,
+                    sensor,
+                    waveform,
+                    trace,
+                    self.diagram_visit,
                 );
             });
+    }
+
+    fn draw_mobile(&mut self, ctx: &egui::Context) {
+        let portrait = ctx.screen_rect().width() < 700.0;
+        self.draw_mobile_top(ctx);
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(BG).inner_margin(Margin::same(8)))
+            .show(ctx, |ui| match self.mobile_pane {
+                MobilePane::Physics => self.draw_mobile_physics(ui, portrait),
+                MobilePane::Controls => self.draw_mobile_controls(ui),
+                MobilePane::Scope => self.draw_mobile_scope(ui, portrait),
+                MobilePane::Analysis => self.draw_mobile_analysis(ui),
+                MobilePane::Diagram => self.draw_mobile_diagram(ui),
+            });
+    }
+
+    fn draw_mobile_top(&mut self, ctx: &egui::Context) {
+        egui::TopBottomPanel::top("mobile-top")
+            .frame(
+                Frame::new()
+                    .fill(PANEL)
+                    .inner_margin(Margin::symmetric(10, 7))
+                    .stroke(Stroke::new(1.0_f32, BORDER)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    let (logo, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
+                    draw_logo(ui.painter(), logo);
+                    ui.add_space(2.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.label(RichText::new("SysDynamiCraft").font(semi(14.0)).color(TEXT));
+                        ui.label(RichText::new(self.lab.title()).font(mono(8.2)).color(MUTED));
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if icon_button(ui, "reset", false).clicked() {
+                            self.reset_active();
+                        }
+                        if icon_button(ui, "play", self.playing).clicked() {
+                            self.playing = !self.playing;
+                            if self.playing {
+                                self.history = None;
+                            }
+                            self.accumulator = 0.0;
+                        }
+                        if home_button(ui).clicked() {
+                            self.open_launcher();
+                        }
+                    });
+                });
+                ui.add_space(4.0);
+                egui::ScrollArea::horizontal()
+                    .id_salt("mobile-panes")
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            for pane in MobilePane::ALL {
+                                let active = self.mobile_pane == pane;
+                                if mobile_chip(
+                                    ui,
+                                    i18n::t(pane.label()),
+                                    active,
+                                    if active { ACCENT } else { MUTED },
+                                )
+                                .clicked()
+                                {
+                                    if pane == MobilePane::Diagram
+                                        && self.mobile_pane != MobilePane::Diagram
+                                    {
+                                        self.diagram_visit = self.diagram_visit.wrapping_add(1);
+                                    }
+                                    self.mobile_pane = pane;
+                                    self.global_view = match pane {
+                                        MobilePane::Scope => GlobalView::Scope,
+                                        MobilePane::Diagram => GlobalView::Diagram,
+                                        _ => GlobalView::Systems,
+                                    };
+                                }
+                            }
+                        });
+                    });
+                ui.add_space(3.0);
+                egui::ScrollArea::horizontal()
+                    .id_salt("mobile-labs")
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            for lab in Lab::ALL {
+                                let active = self.lab == lab;
+                                if mobile_chip(
+                                    ui,
+                                    lab.short(),
+                                    active,
+                                    if active { lab_color(lab) } else { MUTED },
+                                )
+                                .clicked()
+                                {
+                                    self.switch_lab(lab);
+                                }
+                            }
+                            let mut lang = self.lang;
+                            egui::ComboBox::from_id_salt("mobile-language")
+                                .width(44.0)
+                                .selected_text(
+                                    RichText::new(lang.code()).font(semi(8.6)).color(ACCENT),
+                                )
+                                .show_ui(ui, |ui| {
+                                    for option in Lang::ALL {
+                                        ui.selectable_value(&mut lang, option, option.name());
+                                    }
+                                });
+                            if lang != self.lang {
+                                self.lang = lang;
+                                i18n::set_lang(lang);
+                            }
+                        });
+                    });
+            });
+    }
+
+    fn mobile_animation_card(&self, ui: &mut Ui, height: f32, pulse: f32) {
+        let playing = self.playing;
+        match self.lab {
+            Lab::Rlc => draw_animation_card(
+                ui,
+                height,
+                Lab::Rlc,
+                &self.rlc.model.analysis,
+                playing,
+                pulse,
+                |ui, rect| {
+                    animation::draw_rlc(ui, rect, &self.rlc, &self.rlc.model.analysis);
+                },
+            ),
+            Lab::Mas => draw_animation_card(
+                ui,
+                height,
+                Lab::Mas,
+                &self.mas.model.analysis,
+                playing,
+                pulse,
+                |ui, rect| {
+                    animation::draw_mas(ui, rect, &self.mas, &self.mas.model.analysis);
+                },
+            ),
+            Lab::Motor => draw_animation_card(
+                ui,
+                height,
+                Lab::Motor,
+                &self.motor.model.analysis,
+                playing,
+                pulse,
+                |ui, rect| {
+                    animation::draw_motor(ui, rect, &self.motor, &self.motor.model.analysis);
+                },
+            ),
+            Lab::Pneumatic => draw_animation_card(
+                ui,
+                height,
+                Lab::Pneumatic,
+                &self.pneumatic.model.analysis,
+                playing,
+                pulse,
+                |ui, rect| {
+                    animation::draw_fluid(
+                        ui,
+                        rect,
+                        &self.pneumatic,
+                        &self.pneumatic.model.analysis,
+                    );
+                },
+            ),
+            Lab::Hydraulic => draw_animation_card(
+                ui,
+                height,
+                Lab::Hydraulic,
+                &self.hydraulic.model.analysis,
+                playing,
+                pulse,
+                |ui, rect| {
+                    animation::draw_fluid(
+                        ui,
+                        rect,
+                        &self.hydraulic,
+                        &self.hydraulic.model.analysis,
+                    );
+                },
+            ),
+        };
+    }
+
+    fn draw_mobile_physics(&mut self, ui: &mut Ui, portrait: bool) {
+        let lab = self.lab;
+        let analysis = self.active_analysis();
+        let closed_loop = self.active_control().is_closed_loop();
+        let dc_gain = if closed_loop {
+            1.0
+        } else {
+            analysis.metrics.dc_gain.unwrap_or(1.0)
+        };
+        let trace = self.active_trace();
+        let mut window = self.time_window;
+        let mut show_input = self.show_input;
+        let mut history = self.history;
+        let pulse = (ui.input(|i| i.time) * 2.0).sin() as f32 * 0.5 + 0.5;
+
+        if portrait {
+            egui::ScrollArea::vertical()
+                .id_salt("mobile-physics")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    self.mobile_animation_card(ui, 230.0, pulse);
+                    ui.add_space(8.0);
+                    draw_scope_card(
+                        ui,
+                        300.0,
+                        lab,
+                        trace,
+                        dc_gain,
+                        window,
+                        show_input,
+                        &mut window,
+                        &mut show_input,
+                        &mut history,
+                        self.playing,
+                        closed_loop,
+                    );
+                });
+        } else {
+            let size = ui.available_size();
+            let gap = 8.0;
+            let col_w = ((size.x - gap) * 0.5).max(280.0);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.allocate_ui_with_layout(
+                    Vec2::new(col_w, size.y),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        self.mobile_animation_card(ui, (size.y - 6.0).max(220.0), pulse);
+                    },
+                );
+                ui.add_space(gap);
+                ui.allocate_ui_with_layout(
+                    Vec2::new(col_w, size.y),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        draw_scope_card(
+                            ui,
+                            (size.y - 6.0).max(220.0),
+                            lab,
+                            trace,
+                            dc_gain,
+                            window,
+                            show_input,
+                            &mut window,
+                            &mut show_input,
+                            &mut history,
+                            self.playing,
+                            closed_loop,
+                        );
+                    },
+                );
+            });
+        }
+
+        self.time_window = window;
+        self.show_input = show_input;
+        self.history = history;
+    }
+
+    fn draw_mobile_controls(&mut self, ui: &mut Ui) {
+        let lab = self.lab;
+        egui::ScrollArea::vertical()
+            .id_salt("mobile-controls")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new(format!("{} · {}", i18n::t("Sistema activo"), lab.title()))
+                        .font(semi(13.0))
+                        .color(TEXT),
+                );
+                ui.label(RichText::new(lab.description()).size(9.2).color(MUTED));
+                ui.add_space(6.0);
+                draw_controls(
+                    ui,
+                    lab,
+                    &mut self.rlc,
+                    &mut self.mas,
+                    &mut self.motor,
+                    &mut self.pneumatic,
+                    &mut self.hydraulic,
+                    true,
+                );
+            });
+        let new_order = self.active_order();
+        if new_order != self.last_order {
+            self.last_order = new_order;
+        }
+    }
+
+    fn draw_mobile_scope(&mut self, ui: &mut Ui, portrait: bool) {
+        let lab = self.lab;
+        let analysis = self.active_analysis();
+        let mut playing = self.playing;
+        let open_dc_gain = analysis.metrics.dc_gain.unwrap_or(1.0);
+        let control_trace = self.active_trace();
+        let control = self.active_control();
+        let empty_trace = Trace::default();
+        let open_trace = self
+            .open_shadow
+            .as_ref()
+            .map(|shadow| shadow.plant.trace())
+            .unwrap_or(&empty_trace);
+        let mut window = self.time_window;
+        let mut show_input = self.show_input;
+        let mut settings = self.scope_settings.clone();
+        if portrait {
+            settings.layout = scope_screen::ScopeLayout::Stacked;
+        } else if ui.available_width() >= 760.0 {
+            settings.layout = scope_screen::ScopeLayout::SideBySide;
+        }
+        let mut history = self.history;
+        let action = scope_screen::draw_workspace(
+            ui,
+            ScopeWorkspace {
+                lab,
+                open_trace,
+                control_trace,
+                control,
+                playing: &mut playing,
+                history: &mut history,
+                time_window: &mut window,
+                show_reference: &mut show_input,
+                settings: &mut settings,
+                open_dc_gain,
+            },
+        );
+        self.playing = playing;
+        self.history = history;
+        self.time_window = window;
+        self.show_input = show_input;
+        self.scope_settings = settings;
+        if action.enable_pid {
+            self.enable_pid_control();
+        }
+    }
+
+    fn draw_mobile_analysis(&mut self, ui: &mut Ui) {
+        let lab = self.lab;
+        let analysis_view = &mut self.analysis_view;
+        let analysis = match lab {
+            Lab::Rlc => &self.rlc.model.analysis,
+            Lab::Mas => &self.mas.model.analysis,
+            Lab::Motor => &self.motor.model.analysis,
+            Lab::Pneumatic => &self.pneumatic.model.analysis,
+            Lab::Hydraulic => &self.hydraulic.model.analysis,
+        };
+        let control = match lab {
+            Lab::Rlc => &self.rlc.sim.control,
+            Lab::Mas => &self.mas.sim.control,
+            Lab::Motor => &self.motor.sim.control,
+            Lab::Pneumatic => &self.pneumatic.sim.control,
+            Lab::Hydraulic => &self.hydraulic.sim.control,
+        };
+        let closed = self
+            .control_cache
+            .as_ref()
+            .filter(|cache| cache.lab == lab)
+            .and_then(|cache| cache.data.as_ref());
+        let trace = match lab {
+            Lab::Rlc => &self.rlc.sim.trace,
+            Lab::Mas => &self.mas.sim.trace,
+            Lab::Motor => &self.motor.sim.trace,
+            Lab::Pneumatic => &self.pneumatic.sim.trace,
+            Lab::Hydraulic => &self.hydraulic.sim.trace,
+        };
+        egui::ScrollArea::vertical()
+            .id_salt("mobile-analysis")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                draw_analysis_panel(ui, lab, analysis, analysis_view, control, closed, trace);
+            });
+    }
+
+    fn draw_mobile_diagram(&mut self, ui: &mut Ui) {
+        let lab = self.lab;
+        let analysis = match lab {
+            Lab::Rlc => &self.rlc.model.analysis,
+            Lab::Mas => &self.mas.model.analysis,
+            Lab::Motor => &self.motor.model.analysis,
+            Lab::Pneumatic => &self.pneumatic.model.analysis,
+            Lab::Hydraulic => &self.hydraulic.model.analysis,
+        };
+        let control = match lab {
+            Lab::Rlc => &self.rlc.sim.control,
+            Lab::Mas => &self.mas.sim.control,
+            Lab::Motor => &self.motor.sim.control,
+            Lab::Pneumatic => &self.pneumatic.sim.control,
+            Lab::Hydraulic => &self.hydraulic.sim.control,
+        };
+        let closed = self
+            .control_cache
+            .as_ref()
+            .filter(|cache| cache.lab == lab)
+            .and_then(|cache| cache.data.as_ref());
+        let waveform = match lab {
+            Lab::Rlc => self.rlc.drive.waveform,
+            Lab::Mas => self.mas.drive.waveform,
+            Lab::Motor => self.motor.drive.waveform,
+            Lab::Pneumatic => self.pneumatic.drive.waveform,
+            Lab::Hydraulic => self.hydraulic.drive.waveform,
+        };
+        let trace = match lab {
+            Lab::Rlc => &self.rlc.sim.trace,
+            Lab::Mas => &self.mas.sim.trace,
+            Lab::Motor => &self.motor.sim.trace,
+            Lab::Pneumatic => &self.pneumatic.sim.trace,
+            Lab::Hydraulic => &self.hydraulic.sim.trace,
+        };
+        block_diagram::draw_tab(
+            ui,
+            lab,
+            analysis,
+            control,
+            closed,
+            &mut self.sensor,
+            waveform,
+            trace,
+            self.diagram_visit,
+        );
     }
 
     fn draw_toast(&mut self, ctx: &egui::Context) {
@@ -1401,6 +1884,24 @@ impl eframe::App for SysDynamicsApp {
         }
 
         self.handle_shortcuts(ctx);
+        if ctx.screen_rect().width() < 1100.0 || ctx.screen_rect().height() < 620.0 {
+            // Interfaz móvil: una sola columna navegable, válida tanto en
+            // retrato como en apaisado, sin las tres columnas del escritorio.
+            self.refresh_active();
+            self.ensure_control_cache();
+            if self.mobile_pane == MobilePane::Scope {
+                self.ensure_scope_shadow();
+            }
+            self.advance_active(wall_dt);
+            self.draw_mobile(ctx);
+            self.draw_toast(ctx);
+            if self.playing || self.toast.is_some() {
+                ctx.request_repaint();
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
+            return;
+        }
         self.draw_top(ctx);
         match self.global_view {
             GlobalView::Systems => self.draw_left(ctx, false),
@@ -1819,6 +2320,19 @@ fn lab_tab(ui: &mut Ui, lab: Lab, current: Lab, key: &str) -> egui::Response {
     response.on_hover_text(lab.title())
 }
 
+fn mobile_chip(ui: &mut Ui, label: &str, active: bool, color: Color32) -> egui::Response {
+    let button = Button::new(RichText::new(label).font(semi(8.8)).color(if active {
+        BG_DEEP
+    } else {
+        color
+    }))
+    .fill(if active { color } else { CARD_ALT })
+    .stroke(Stroke::new(1.0_f32, if active { color } else { BORDER }))
+    .corner_radius(12)
+    .min_size(Vec2::new(0.0, 22.0));
+    ui.add(button)
+}
+
 fn live_badge(ui: &mut Ui, playing: bool, pulse: f32) {
     let color = if playing { GREEN } else { MUTED };
     let text = i18n::t(if playing { "EN VIVO" } else { "EN PAUSA" });
@@ -2018,6 +2532,7 @@ fn draw_scope_card(
     show_input: bool,
     window: &mut f64,
     show_input_state: &mut bool,
+    history: &mut Option<f64>,
     playing: bool,
     closed_loop: bool,
 ) {
@@ -2027,6 +2542,10 @@ fn draw_scope_card(
     let inner = rect.shrink(13.0);
     let compact_header = inner.width() < 560.0;
     let header_h = if compact_header { 56.0 } else { 28.0 };
+    let t_start = trace.t.first().copied().unwrap_or(0.0);
+    let t_end = trace.t.last().copied().unwrap_or(t_start);
+    let mut toggle_history = false;
+    let mut go_live = false;
 
     {
         let row1_h = 26.0;
@@ -2091,6 +2610,25 @@ fn draw_scope_card(
                     *window = val;
                 }
             }
+            if !playing {
+                let active = history.is_some();
+                let b = Button::new(
+                    RichText::new(if active { "EN VIVO" } else { "HISTORIAL" })
+                        .font(semi(8.0))
+                        .color(if active { BG_DEEP } else { AMBER }),
+                )
+                .fill(if active { GREEN } else { CARD_ALT })
+                .stroke(Stroke::new(1.0_f32, if active { GREEN } else { AMBER }))
+                .corner_radius(5)
+                .min_size(Vec2::new(28.0, 20.0));
+                if row2.add(b).clicked() {
+                    if active {
+                        go_live = true;
+                    } else {
+                        toggle_history = true;
+                    }
+                }
+            }
             row2.label(RichText::new(status_text).font(mono(7.6)).color(FAINT));
         } else {
             child.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -2109,12 +2647,72 @@ fn draw_scope_card(
                         *window = val;
                     }
                 }
+                if !playing {
+                    let active = history.is_some();
+                    let b = Button::new(
+                        RichText::new(if active { "EN VIVO" } else { "HISTORIAL" })
+                            .font(semi(8.0))
+                            .color(if active { BG_DEEP } else { AMBER }),
+                    )
+                    .fill(if active { GREEN } else { CARD_ALT })
+                    .stroke(Stroke::new(1.0_f32, if active { GREEN } else { AMBER }))
+                    .corner_radius(5)
+                    .min_size(Vec2::new(28.0, 20.0));
+                    if ui.add(b).clicked() {
+                        if active {
+                            go_live = true;
+                        } else {
+                            toggle_history = true;
+                        }
+                    }
+                }
                 ui.label(RichText::new(status_text).font(mono(7.6)).color(FAINT));
             });
         }
     }
 
-    let body_top = inner.top() + header_h + 5.0;
+    // Barra de revisión: la simulación está en pausa y el instante elegido se
+    // pinta en el centro del osciloscopio.
+    let history_h = if history.is_some() { 26.0 } else { 0.0 };
+    if let Some(selected) = history.as_mut() {
+        let strip = Rect::from_min_size(
+            inner.min + Vec2::new(0.0, header_h + 1.0),
+            Vec2::new(inner.width(), 22.0),
+        );
+        let mut child = ui.new_child(
+            UiBuilder::new()
+                .max_rect(strip)
+                .id_salt("scope-history")
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        child.spacing_mut().item_spacing.x = 7.0;
+        child.label(RichText::new("⏱").font(mono(9.0)).color(AMBER));
+        let lo = t_start;
+        let hi = t_end.max(lo + 0.001);
+        let mut value = selected.clamp(lo, hi);
+        let slider = egui::Slider::new(&mut value, lo..=hi)
+            .show_value(false)
+            .trailing_fill(true);
+        if child
+            .add_sized(Vec2::new((strip.width() - 150.0).max(90.0), 18.0), slider)
+            .changed()
+        {
+            *selected = value;
+        }
+        child.label(
+            RichText::new(format!("{value:.3} s · AHORA"))
+                .font(mono(8.4))
+                .color(AMBER),
+        );
+    }
+    if toggle_history {
+        *history = Some(t_end);
+    }
+    if go_live {
+        *history = None;
+    }
+
+    let body_top = inner.top() + header_h + history_h + 5.0;
     let body = Rect::from_min_max(egui::pos2(inner.left(), body_top), inner.max);
     if body.width() < 40.0 || body.height() < 40.0 {
         return;
@@ -2129,6 +2727,7 @@ fn draw_scope_card(
         window: time_window,
         dc_gain,
         show_input,
+        center: *history,
     };
     plotting::draw_scope(ui, main_rect, trace, &style, &response);
     plotting::draw_phase_portrait(ui, phase_rect, trace, lab);

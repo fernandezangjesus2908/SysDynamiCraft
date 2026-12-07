@@ -314,5 +314,5 @@ señal.
 
 La validación en Julia replica las ganancias DC, la estabilidad y las
 frecuencias naturales de los cinco modelos; consulta `julia/README.md`. El
-script Julia que genera la aplicación es independiente de esa validación e
-incluye el controlador activo y la simulación RK4.
+script Julia que genera la aplicación es independiente de esa validación: usa
+`ControlSystems.jl` y `Plots.jl` con la planta y el controlador activos.

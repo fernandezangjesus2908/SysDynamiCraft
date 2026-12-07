@@ -69,7 +69,7 @@ macro_rules! translations {
     ($($es:expr => [$en:expr, $pt:expr, $ja:expr]),* $(,)?) => {
         /// Traduce una cadena de la interfaz. Si no hay traducción se devuelve
         /// el texto original en español.
-        pub fn t<'a>(key: &'a str) -> &'a str {
+        pub fn t(key: &str) -> &str {
             match lang() {
                 Lang::Es => key,
                 Lang::En => match key { $($es => $en,)* _ => key },

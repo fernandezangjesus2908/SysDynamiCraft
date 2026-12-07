@@ -276,15 +276,18 @@ pub fn muted(ui: &mut Ui, text: impl Into<String>) {
 }
 
 pub fn badge(ui: &mut Ui, text: &str, fg: Color32, bg: Color32) -> Response {
-    Frame::new()
-        .fill(bg)
-        .corner_radius(20)
-        .stroke(Stroke::new(1.0_f32, fg.gamma_multiply(0.35)))
-        .inner_margin(Margin::symmetric(8, 3))
-        .show(ui, |ui| {
-            ui.label(RichText::new(text).font(semi(9.6)).color(fg));
-        })
-        .response
+    let galley = ui.painter().layout_no_wrap(text.to_string(), semi(9.6), fg);
+    let pad = Vec2::new(8.0, 3.0);
+    let (rect, response) = ui.allocate_exact_size(galley.size() + pad * 2.0, egui::Sense::hover());
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(20),
+        bg,
+        Stroke::new(1.0_f32, fg.gamma_multiply(0.35)),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().galley(rect.min + pad, galley, fg);
+    response
 }
 
 pub fn dot_label(ui: &mut Ui, color: Color32, text: &str) {

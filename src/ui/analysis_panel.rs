@@ -144,7 +144,12 @@ pub fn draw_analysis_panel(
 
 fn draw_tabs(ui: &mut Ui, view: &mut AnalysisView) {
     let cols = 4;
-    let width = (ui.available_width() - (cols as f32 - 1.0) * 4.0) / cols as f32;
+    // El ancho debe descontar el espaciado real de egui; usar un valor fijo
+    // menor hacía que cada fila pidiera más ancho que el panel y este creciera
+    // unos píxeles por fotograma hasta aplastar el osciloscopio central.
+    let spacing = ui.spacing().item_spacing.x;
+    let width =
+        ((ui.available_width() - (cols as f32 - 1.0) * spacing) / cols as f32 - 0.5).max(40.0);
     let rows = AnalysisTab::ALL.len().div_ceil(cols);
     for row in 0..rows {
         ui.horizontal(|ui| {
@@ -678,10 +683,11 @@ fn tab_test(ui: &mut Ui, analysis: &Analysis) {
         if let Some(v) = analysis.metrics.gain_margin_db {
             pairs.push(("Margen de ganancia", format!("{v:.1} dB"), VIOLET));
         }
+        let tile_w = ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0 - 0.5).max(60.0);
         for pair in pairs.chunks(2) {
             ui.horizontal(|ui| {
                 for (label, value, color) in pair {
-                    metric_tile(ui, label, value, *color, (ui.available_width() - 6.0) / 2.0);
+                    metric_tile(ui, label, value, *color, tile_w);
                 }
             });
             ui.add_space(3.0);
@@ -960,7 +966,7 @@ fn tab_control(
                 .color(MUTED),
         );
         ui.add_space(3.0);
-        let width = (ui.available_width() - 6.0) / 2.0;
+        let width = ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0 - 0.5).max(40.0);
         ui.horizontal(|ui| {
             let csv = Button::new(
                 RichText::new("Exportar CSV")
@@ -990,7 +996,7 @@ fn tab_control(
         ui.add_space(3.0);
         ui.label(
             RichText::new(
-                "Los archivos se guardan en la carpeta ./exports del directorio de trabajo. El script Julia reproduce la planta, la excitación y el controlador, y escribe su propio CSV.",
+                "Al exportar se abre el diálogo «Guardar como» para elegir la carpeta y el nombre. En Android se guarda en la carpeta privada exports/ de la app. El script Julia reproduce la planta, la excitación y el controlador, y escribe su propia figura y CSV.",
             )
             .size(8.8)
             .color(FAINT),
@@ -999,10 +1005,11 @@ fn tab_control(
 }
 
 fn metric_grid(ui: &mut Ui, pairs: &[(&str, String, Color32)]) {
+    let tile_w = ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0 - 0.5).max(60.0);
     for pair in pairs.chunks(2) {
         ui.horizontal(|ui| {
             for (label, value, color) in pair {
-                metric_tile(ui, label, value, *color, (ui.available_width() - 6.0) / 2.0);
+                metric_tile(ui, label, value, *color, tile_w);
             }
         });
         ui.add_space(3.0);

@@ -41,13 +41,22 @@ La barra superior organiza la aplicación en tres vistas independientes:
 |---|---|
 | **Sistemas dinámicos** | Los cinco laboratorios, la vista física, los controles, el monitor y el análisis dinámico. |
 | **Osciloscopio y control** | Dos osciloscopios grandes (lazo abierto y lazo de control) ejecutándose a la vez, miniatura animada del sistema y los mismos controles de la vista de sistemas. |
-| **Diagrama de bloques** | Diagramas vectoriales de lazo abierto y cerrado, fórmulas `C(s)`, `P(s)`, `L(s)` y `T(s)`, y biblioteca de sensores genéricos. |
+| **Diagrama de bloques** | Diagramas vectoriales de lazo abierto y cerrado, fórmulas `C(s)`, `P(s)`, `L(s)` y `T(s)`, biblioteca de sensores genéricos y biblioteca de bloques dinámicos. |
+
+En ventanas estrechas (menos de 980 px) la aplicación cambia a una interfaz
+móvil con navegación por paneles, una columna en retrato y dos columnas en
+apaisado; la configuración y la simulación son exactamente las mismas.
 
 La configuración es un espejo: cambiar un parámetro, la excitación o la
 regulación en **Sistemas dinámicos** actualiza **Osciloscopio y control**, y
 viceversa. Las pestañas de los cinco laboratorios solo aparecen dentro de
 **Sistemas dinámicos**; los atajos `1`–`5` siguen cambiando el sistema activo
 desde cualquier vista.
+
+En ventanas menores de 1100 px de ancho o 620 px de alto, la aplicación cambia a
+una **interfaz móvil** propia: navegación por paneles, una columna en retrato y
+dos columnas para la física/scope en apaisado. La simulación, el historial, los
+controles y el análisis son los mismos; solo cambia la composición.
 
 ## Características
 
@@ -62,8 +71,9 @@ desde cualquier vista.
 - **Análisis dinámico completo**: función de transferencia continua, EDO,
   polos/ceros, mapa de polos, espacio de estados, Bode, márgenes, discretización
   por Tustin, respuesta al escalón e índices de desempeño.
-- **Exportación del comportamiento** a CSV y a un script Julia autocontenido en
-  `./exports/`, sin diálogos nativos ni dependencias extra.
+- **Exportación del comportamiento** a CSV y a un script Julia con
+  `ControlSystems.jl` y `Plots.jl` en `./exports/`, sin diálogos nativos ni
+  dependencias extra.
 - **Animaciones físicas vectoriales** de circuitos, masas, motores y fluidos,
   incluidos la tobera–aleta y el fuelle neumático.
 - **Monitor temporal** y retrato de fase con inspección del cursor.
@@ -71,7 +81,12 @@ desde cualquier vista.
   alineados, ventana ajustable y lectura de referencia, salida y esfuerzo.
 - **Miniatura animada** del sistema activo dentro de la vista del osciloscopio.
 - **Diagrama de bloques** original con comparador, controlador, planta, lazo y
-  sensor de realimentación.
+  sensor de realimentación, más una biblioteca de bloques dinámicos que se
+  añaden, arrastran, conectan y eliminan.
+- **Viaje en el tiempo** en el osciloscopio: pausa, elige un instante y míralo
+  en el centro de la gráfica con el historial a ambos lados.
+- **Interfaz móvil** adaptativa, con paneles apilados en retrato y dos columnas
+  en apaisado, compartiendo tema y configuración con el escritorio.
 - **Sensores genéricos** con nombres de ingeniería, iconos vectoriales propios y
   modelos `H_s(s) = K/(τs+1)`; sin marcas, logos ni datasheets.
 - **Tema oscuro** y tipografías Inter/JetBrains Mono incluidas en el binario.
@@ -83,19 +98,19 @@ desde cualquier vista.
 ### AppImage (Linux)
 
 ```bash
-chmod +x SysDynamiCraft-0.4.1-x86_64.AppImage
-./SysDynamiCraft-0.4.1-x86_64.AppImage
+chmod +x SysDynamiCraft-0.4.2-x86_64.AppImage
+./SysDynamiCraft-0.4.2-x86_64.AppImage
 ```
 
 También se puede extraer sin FUSE:
 
 ```bash
-./SysDynamiCraft-0.4.1-x86_64.AppImage --appimage-extract-and-run
+./SysDynamiCraft-0.4.2-x86_64.AppImage --appimage-extract-and-run
 ```
 
 ### Windows
 
-Descarga `SysDynamiCraft-0.4.1-windows-x86_64.exe` desde la sección de
+Descarga `SysDynamiCraft-0.4.2-windows-x86_64.exe` desde la sección de
 releases y ejecútalo. Es un binario único; no requiere instalar Rust ni Visual
 Studio.
 
@@ -231,9 +246,10 @@ exports/sysdynamicraft_<laboratorio>_<epoch>.jl
 ```
 
 El CSV contiene `time_s`, `reference`, `output`, `control_effort` y la señal
-auxiliar, con las unidades del laboratorio en las cabeceras. El script Julia es
-autocontenido: incluye las matrices `A`, `B`, `C`, `D`, la excitación, el
-controlador y una simulación RK4 que escribe su propio CSV. Julia solo es
+auxiliar, con las unidades del laboratorio en las cabeceras. El script Julia usa
+`ControlSystems.jl` y `Plots.jl`: reconstruye la planta y el controlador activos,
+imprime polos, márgenes, sobreimpulso y tiempo de asentamiento, y abre un panel
+con respuesta al escalón, lugar de las raíces y Bode con márgenes. Julia solo es
 necesaria para ejecutar el script exportado, no para usar la aplicación.
 
 ## Sistemas de fluidos

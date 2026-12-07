@@ -49,7 +49,8 @@ pub struct ScopeWorkspace<'a> {
     pub open_trace: &'a Trace,
     pub control_trace: &'a Trace,
     pub control: &'a ControlConfig,
-    pub playing: bool,
+    pub playing: &'a mut bool,
+    pub history: &'a mut Option<f64>,
     pub time_window: &'a mut f64,
     pub show_reference: &'a mut bool,
     pub settings: &'a mut ScopeSettings,
@@ -64,11 +65,20 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
         control_trace,
         control,
         playing,
+        history,
         time_window,
         show_reference,
         settings,
         open_dc_gain,
     } = workspace;
+
+    let t_end = open_trace
+        .t
+        .last()
+        .copied()
+        .unwrap_or(0.0)
+        .max(control_trace.t.last().copied().unwrap_or(0.0))
+        .max(0.1);
 
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
@@ -140,13 +150,80 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
                 .color(FAINT),
         );
     });
+    ui.add_space(4.0);
+    let mut history_active = history.is_some();
+    ui.horizontal_wrapped(|ui| {
+        if toggle_chip(ui, "◀ HISTORIAL", history_active, AMBER).clicked() {
+            if history_active {
+                *history = None;
+                *playing = true;
+            } else {
+                *playing = false;
+                *history = Some(t_end);
+            }
+            history_active = !history_active;
+        }
+        if history_active {
+            if let Some(selected) = history.as_mut() {
+                let mut value = *selected;
+                let slider = egui::Slider::new(&mut value, 0.0..=t_end)
+                    .show_value(false)
+                    .trailing_fill(true);
+                if ui
+                    .add_sized(
+                        Vec2::new((ui.available_width() * 0.34).clamp(110.0, 260.0), 18.0),
+                        slider,
+                    )
+                    .changed()
+                {
+                    *playing = false;
+                    *selected = value;
+                }
+                ui.label(
+                    RichText::new(format!("t = {selected:.3} s"))
+                        .font(mono(8.6))
+                        .color(AMBER),
+                );
+                if ui
+                    .add(
+                        Button::new(
+                            RichText::new(t("Volver a vivo"))
+                                .font(semi(8.6))
+                                .color(BG_DEEP),
+                        )
+                        .fill(GREEN)
+                        .corner_radius(5)
+                        .min_size(Vec2::new(0.0, 20.0)),
+                    )
+                    .clicked()
+                {
+                    *history = None;
+                    *playing = true;
+                    history_active = false;
+                }
+                ui.label(
+                    RichText::new(t("el instante elegido queda en el centro del scope"))
+                        .size(8.2)
+                        .color(FAINT),
+                );
+            }
+        } else {
+            ui.label(
+                RichText::new(t("pausa y elige un instante para revisar la traza"))
+                    .size(8.2)
+                    .color(FAINT),
+            );
+        }
+    });
     ui.add_space(7.0);
 
     let width = ui.available_width();
     let height = ui.available_height();
     let gap = 10.0;
-    let side_by_side =
-        settings.layout == ScopeLayout::SideBySide && width >= 780.0 && height < width * 0.82;
+    let side_by_side = settings.layout == ScopeLayout::SideBySide
+        && width >= 780.0
+        && height < width * 0.82
+        && height >= 300.0;
     let open_card = if side_by_side {
         Rect::from_min_size(ui.cursor().min, Vec2::new((width - gap) * 0.5, height))
     } else {
@@ -176,6 +253,7 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
         lab,
         window: *time_window,
         time_end: t_end,
+        center: *history,
         dc_gain: open_dc_gain,
         show_reference: *show_reference,
         show_output: settings.show_output,
@@ -191,7 +269,7 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
         ACCENT,
         open_trace,
         &open_style,
-        playing,
+        *playing,
         false,
         None,
     );
@@ -200,6 +278,7 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
         lab,
         window: *time_window,
         time_end: t_end,
+        center: *history,
         dc_gain: if closed_loop { 1.0 } else { open_dc_gain },
         show_reference: *show_reference,
         show_output: settings.show_output,
@@ -241,7 +320,7 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
         if closed_loop { AMBER } else { MUTED },
         control_trace,
         &control_style,
-        playing,
+        *playing,
         !closed_loop,
         note,
     ) {
@@ -420,48 +499,6 @@ fn legend(ui: &mut Ui, x: f32, y: f32, color: Color32, text: &str) -> f32 {
     x + 16.0 + galley.size().x
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn scope_workspace_renders_with_empty_traces() {
-        let ctx = egui::Context::default();
-        crate::theme::install_fonts(&ctx);
-        crate::theme::apply_style(&ctx);
-        let open_trace = Trace::default();
-        let control_trace = Trace::default();
-        let control = ControlConfig::default();
-        let mut time_window = 8.0;
-        let mut show_reference = true;
-        let mut settings = ScopeSettings::default();
-        let mut input = egui::RawInput::default();
-        input.screen_rect = Some(Rect::from_min_size(
-            egui::Pos2::ZERO,
-            Vec2::new(1200.0, 700.0),
-        ));
-        let output = ctx.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                draw_workspace(
-                    ui,
-                    ScopeWorkspace {
-                        lab: Lab::Rlc,
-                        open_trace: &open_trace,
-                        control_trace: &control_trace,
-                        control: &control,
-                        playing: true,
-                        time_window: &mut time_window,
-                        show_reference: &mut show_reference,
-                        settings: &mut settings,
-                        open_dc_gain: 1.0,
-                    },
-                );
-            });
-        });
-        assert!(!output.shapes.is_empty());
-    }
-}
-
 fn toggle_chip(ui: &mut Ui, text: &str, active: bool, color: Color32) -> egui::Response {
     let response = ui.add(
         Button::new(RichText::new(text).font(semi(8.8)).color(if active {
@@ -478,4 +515,51 @@ fn toggle_chip(ui: &mut Ui, text: &str, active: bool, color: Color32) -> egui::R
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scope_workspace_renders_with_empty_traces() {
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::apply_style(&ctx);
+        let open_trace = Trace::default();
+        let control_trace = Trace::default();
+        let control = ControlConfig::default();
+        let mut time_window = 8.0;
+        let mut show_reference = true;
+        let mut playing = true;
+        let mut history = None;
+        let mut settings = ScopeSettings::default();
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(1200.0, 700.0),
+            )),
+            ..Default::default()
+        };
+        let output = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                draw_workspace(
+                    ui,
+                    ScopeWorkspace {
+                        lab: Lab::Rlc,
+                        open_trace: &open_trace,
+                        control_trace: &control_trace,
+                        control: &control,
+                        playing: &mut playing,
+                        history: &mut history,
+                        time_window: &mut time_window,
+                        show_reference: &mut show_reference,
+                        settings: &mut settings,
+                        open_dc_gain: 1.0,
+                    },
+                );
+            });
+        });
+        assert!(!output.shapes.is_empty());
+    }
 }

@@ -16,6 +16,7 @@ use crate::systems::sensors::{SensorConfig, SensorKind};
 use crate::systems::{Lab, Trace, Waveform, DEFAULT_TS};
 use crate::theme::*;
 
+#[allow(clippy::too_many_arguments)]
 pub fn draw_tab(
     ui: &mut Ui,
     lab: Lab,
@@ -25,9 +26,10 @@ pub fn draw_tab(
     sensor: &mut SensorConfig,
     waveform: Waveform,
     trace: &Trace,
+    visit: u64,
 ) {
     egui::ScrollArea::vertical()
-        .id_salt("block-diagram-scroll")
+        .id_salt(("block-diagram-scroll", visit))
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -49,7 +51,8 @@ fn header(
     control: &ControlConfig,
     sensor: &SensorConfig,
 ) {
-    ui.horizontal(|ui| {
+    let narrow = ui.available_width() < 640.0;
+    if narrow {
         ui.vertical(|ui| {
             ui.label(
                 RichText::new(t("Diagrama de bloques"))
@@ -64,23 +67,67 @@ fn header(
                 .color(MUTED),
             );
         });
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            badge(
-                ui,
-                &format!("SENSOR · {}", sensor.kind.short()),
-                VIOLET,
-                VIOLET_DEEP,
-            );
-            badge(ui, control.mode.short(), ACCENT, ACCENT_DEEP);
-            badge(
-                ui,
-                &format!("ORDEN {}", analysis.order()),
-                CYAN,
-                CYAN_DEEP,
-            );
-            badge(ui, lab.short(), lab_color(lab), lab_color(lab).gamma_multiply(0.08));
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            header_badges(ui, lab, analysis, control, sensor);
         });
-    });
+    } else {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(
+                    RichText::new(t("Diagrama de bloques"))
+                        .font(semi(17.0))
+                        .color(TEXT),
+                );
+                ui.label(
+                    RichText::new(t(
+                        "Lazo abierto, lazo cerrado y biblioteca de sensores genéricos. Diseño vectorial original.",
+                    ))
+                    .size(9.8)
+                    .color(MUTED),
+                );
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                badge(
+                    ui,
+                    &format!("SENSOR · {}", sensor.kind.short()),
+                    VIOLET,
+                    VIOLET_DEEP,
+                );
+                badge(ui, control.mode.short(), ACCENT, ACCENT_DEEP);
+                badge(
+                    ui,
+                    &format!("ORDEN {}", analysis.order()),
+                    CYAN,
+                    CYAN_DEEP,
+                );
+                badge(ui, lab.short(), lab_color(lab), lab_color(lab).gamma_multiply(0.08));
+            });
+        });
+    }
+}
+
+fn header_badges(
+    ui: &mut Ui,
+    lab: Lab,
+    analysis: &Analysis,
+    control: &ControlConfig,
+    sensor: &SensorConfig,
+) {
+    badge(
+        ui,
+        lab.short(),
+        lab_color(lab),
+        lab_color(lab).gamma_multiply(0.08),
+    );
+    badge(ui, &format!("ORDEN {}", analysis.order()), CYAN, CYAN_DEEP);
+    badge(ui, control.mode.short(), ACCENT, ACCENT_DEEP);
+    badge(
+        ui,
+        &format!("SENSOR · {}", sensor.kind.short()),
+        VIOLET,
+        VIOLET_DEEP,
+    );
 }
 
 fn open_loop_card(ui: &mut Ui, lab: Lab, analysis: &Analysis, waveform: Waveform) {
@@ -143,10 +190,8 @@ fn closed_loop_card(
         "Lazo cerrado",
         "Referencia, comparador, controlador, planta y sensor en la realimentación.",
         |ui| {
-            let width = ui.available_width();
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 356.0), Sense::hover());
             let (custom_plant, custom_closed) =
-                draw_closed_loop(ui, rect, lab, control, sensor, waveform, trace);
+                draw_closed_loop(ui, lab, control, sensor, waveform, trace);
             let effective_closed = custom_closed.as_ref().or(closed);
             ui.add_space(4.0);
             let controller = if control.is_closed_loop() {
@@ -236,18 +281,26 @@ fn sensor_library(ui: &mut Ui, lab: Lab, sensor: &mut SensorConfig) {
         "Selecciona el bloque de realimentación. Nombres técnicos genéricos e iconos vectoriales originales.",
         |ui| {
             let width = ui.available_width();
-            let columns: usize = if width > 920.0 { 3 } else { 2 };
+            // En pantallas de móvil una sola columna evita que las tarjetas
+            // fuercen un ancho mayor que el panel y recorten el contenido.
+            let columns: usize = if width > 920.0 {
+                3
+            } else if width > 520.0 {
+                2
+            } else {
+                1
+            };
             let gap = 7.0;
-            let card_w = ((width - (columns as f32 - 1.0) * gap) / columns as f32).max(210.0);
+            let card_w = (width - (columns as f32 - 1.0) * gap) / columns as f32;
             for row_start in (0..SensorKind::ALL.len()).step_by(columns) {
                 ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
                     for &kind in SensorKind::ALL.iter().skip(row_start).take(columns) {
                         let selected = sensor.kind == kind;
                         let response = sensor_card(ui, kind, lab, selected, card_w);
                         if response.clicked() {
                             sensor.select(kind);
                         }
-                        ui.add_space(gap);
                     }
                 });
                 ui.add_space(gap);
@@ -261,7 +314,7 @@ fn sensor_library(ui: &mut Ui, lab: Lab, sensor: &mut SensorConfig) {
                 .inner_margin(egui::Margin::same(11))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label(
                             RichText::new(sensor.kind.label())
                                 .font(semi(12.0))
@@ -271,18 +324,16 @@ fn sensor_library(ui: &mut Ui, lab: Lab, sensor: &mut SensorConfig) {
                         if sensor.kind.recommended_for(lab) {
                             badge(ui, "RECOMENDADO", GREEN, GREEN.gamma_multiply(0.08));
                         }
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.label(
-                                RichText::new(format!(
-                                    "mide {} · salida {}",
-                                    sensor.kind.variable(),
-                                    sensor.kind.output_unit()
-                                ))
-                                .font(FontId::new(8.7, egui::FontFamily::Monospace))
-                                .color(FAINT),
-                            );
-                        });
                     });
+                    ui.label(
+                        RichText::new(format!(
+                            "mide {} · salida {}",
+                            sensor.kind.variable(),
+                            sensor.kind.output_unit()
+                        ))
+                        .font(FontId::new(8.7, egui::FontFamily::Monospace))
+                        .color(FAINT),
+                    );
                     ui.add_space(3.0);
                     formula_box(ui, &sensor.formula(), VIOLET);
                     if sensor.kind.needs_dynamics() {
@@ -422,12 +473,20 @@ fn draw_open_loop(ui: &mut Ui, rect: Rect, lab: Lab, analysis: &Analysis, wavefo
     let cy = rect.center().y;
     let left = rect.left() + 24.0;
     let right = rect.right() - 24.0;
-    let src = Rect::from_center_size(egui::pos2(left + 62.0, cy), Vec2::new(116.0, 58.0));
+    // En paneles estrechos los bloques de tamaño fijo se montaban unos sobre
+    // otros; reducimos solo el ancho para conservar la altura de los textos.
+    let narrow = rect.width() < 520.0;
+    let (src_w, plant_w, out_w, side_off, plant_off) = if narrow {
+        (80.0, 120.0, 80.0, 44.0, 0.0)
+    } else {
+        (116.0, 196.0, 116.0, 62.0, 18.0)
+    };
+    let src = Rect::from_center_size(egui::pos2(left + side_off, cy), Vec2::new(src_w, 58.0));
     let plant = Rect::from_center_size(
-        egui::pos2(rect.center().x + 18.0, cy),
-        Vec2::new(196.0, 78.0),
+        egui::pos2(rect.center().x + plant_off, cy),
+        Vec2::new(plant_w, 78.0),
     );
-    let out = Rect::from_center_size(egui::pos2(right - 62.0, cy), Vec2::new(116.0, 58.0));
+    let out = Rect::from_center_size(egui::pos2(right - side_off, cy), Vec2::new(out_w, 58.0));
 
     block(
         &painter,
@@ -690,18 +749,22 @@ fn draw_closed_loop_old(
 // Lienzo interactivo del lazo cerrado
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum NodeId {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum NodeKind {
     Source,
     Sum,
     Controller,
     Plant,
     Sensor,
     Output,
+    Gain,
+    Integrator,
+    Derivative,
+    Scope,
 }
 
-impl NodeId {
-    const ALL: [Self; 6] = [
+impl NodeKind {
+    const BASE: [Self; 6] = [
         Self::Source,
         Self::Sum,
         Self::Controller,
@@ -709,15 +772,26 @@ impl NodeId {
         Self::Sensor,
         Self::Output,
     ];
+    const LIBRARY: [Self; 5] = [
+        Self::Sum,
+        Self::Gain,
+        Self::Integrator,
+        Self::Derivative,
+        Self::Scope,
+    ];
 
-    fn index(self) -> usize {
+    fn label(self) -> &'static str {
         match self {
-            Self::Source => 0,
-            Self::Sum => 1,
-            Self::Controller => 2,
-            Self::Plant => 3,
-            Self::Sensor => 4,
-            Self::Output => 5,
+            Self::Source => t("Referencia"),
+            Self::Sum => t("Suma"),
+            Self::Controller => t("Controlador"),
+            Self::Plant => t("Planta"),
+            Self::Sensor => t("Sensor"),
+            Self::Output => t("Salida"),
+            Self::Gain => t("Ganancia"),
+            Self::Integrator => t("Integrador"),
+            Self::Derivative => t("Derivador"),
+            Self::Scope => t("Registro"),
         }
     }
 
@@ -729,7 +803,60 @@ impl NodeId {
             Self::Plant => AMBER,
             Self::Sensor => VIOLET,
             Self::Output => GREEN,
+            Self::Gain => CORAL,
+            Self::Integrator => CYAN,
+            Self::Derivative => VIOLET,
+            Self::Scope => GREEN,
         }
+    }
+
+    fn glyph(self) -> &'static str {
+        match self {
+            Self::Source => "∿",
+            Self::Sum => "",
+            Self::Controller => "C",
+            Self::Plant => "P",
+            Self::Sensor => "H",
+            Self::Output => "→",
+            Self::Gain => "K",
+            Self::Integrator => "∫",
+            Self::Derivative => "d",
+            Self::Scope => "◎",
+        }
+    }
+
+    fn size(self) -> Vec2 {
+        match self {
+            Self::Source => Vec2::new(104.0, 60.0),
+            Self::Sum => Vec2::splat(38.0),
+            Self::Controller => Vec2::new(136.0, 64.0),
+            Self::Plant => Vec2::new(164.0, 70.0),
+            Self::Sensor => Vec2::new(154.0, 48.0),
+            Self::Output => Vec2::new(92.0, 52.0),
+            Self::Gain | Self::Integrator | Self::Derivative => Vec2::new(110.0, 58.0),
+            Self::Scope => Vec2::new(120.0, 64.0),
+        }
+    }
+
+    fn ports(self) -> &'static [PortSide] {
+        match self {
+            Self::Sum => &[PortSide::In, PortSide::InMinus, PortSide::Out],
+            Self::Output => &[PortSide::In],
+            _ => &[PortSide::In, PortSide::Out],
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct DiagramNode {
+    id: u32,
+    kind: NodeKind,
+    center: egui::Pos2,
+}
+
+impl DiagramNode {
+    fn rect(&self) -> Rect {
+        Rect::from_center_size(self.center, self.kind.size())
     }
 }
 
@@ -752,13 +879,16 @@ impl PortSide {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PortId {
-    node: NodeId,
+    node: u32,
     side: PortSide,
 }
 
 #[derive(Clone)]
 struct DiagramState {
-    offsets: [Vec2; 6],
+    nodes: Vec<DiagramNode>,
+    initialized: bool,
+    canvas_origin: Option<egui::Pos2>,
+    next_id: u32,
     links: Vec<(PortId, PortId)>,
     pending: Option<PortId>,
     num_text: String,
@@ -772,32 +902,17 @@ impl Default for DiagramState {
     fn default() -> Self {
         let port = |node, side| PortId { node, side };
         Self {
-            offsets: [Vec2::ZERO; 6],
+            nodes: Vec::new(),
+            initialized: false,
+            canvas_origin: None,
+            next_id: 6,
             links: vec![
-                (
-                    port(NodeId::Source, PortSide::Out),
-                    port(NodeId::Sum, PortSide::In),
-                ),
-                (
-                    port(NodeId::Sum, PortSide::Out),
-                    port(NodeId::Controller, PortSide::In),
-                ),
-                (
-                    port(NodeId::Controller, PortSide::Out),
-                    port(NodeId::Plant, PortSide::In),
-                ),
-                (
-                    port(NodeId::Plant, PortSide::Out),
-                    port(NodeId::Output, PortSide::In),
-                ),
-                (
-                    port(NodeId::Plant, PortSide::Out),
-                    port(NodeId::Sensor, PortSide::In),
-                ),
-                (
-                    port(NodeId::Sensor, PortSide::Out),
-                    port(NodeId::Sum, PortSide::InMinus),
-                ),
+                (port(0, PortSide::Out), port(1, PortSide::In)),
+                (port(1, PortSide::Out), port(2, PortSide::In)),
+                (port(2, PortSide::Out), port(3, PortSide::In)),
+                (port(3, PortSide::Out), port(5, PortSide::In)),
+                (port(3, PortSide::Out), port(4, PortSide::In)),
+                (port(4, PortSide::Out), port(1, PortSide::InMinus)),
             ],
             pending: None,
             num_text: String::new(),
@@ -809,75 +924,145 @@ impl Default for DiagramState {
     }
 }
 
-fn node_rects(canvas: Rect, offsets: &[Vec2; 6]) -> [Rect; 6] {
+fn seed_nodes(canvas: Rect) -> Vec<DiagramNode> {
     let cy = canvas.top() + 84.0;
     let feedback_y = canvas.top() + 196.0;
     let left = canvas.left() + 24.0;
     let right = canvas.right() - 24.0;
     let width = (right - left).max(560.0);
-    let base = [
-        Rect::from_center_size(egui::pos2(left + 52.0, cy), Vec2::new(104.0, 60.0)),
-        Rect::from_center_size(egui::pos2(left + 132.0, cy), Vec2::new(38.0, 38.0)),
-        Rect::from_center_size(egui::pos2(left + 0.35 * width, cy), Vec2::new(136.0, 64.0)),
-        Rect::from_center_size(egui::pos2(left + 0.62 * width, cy), Vec2::new(164.0, 70.0)),
-        Rect::from_center_size(
-            egui::pos2(left + 0.62 * width + 44.0, feedback_y),
-            Vec2::new(154.0, 48.0),
-        ),
-        Rect::from_center_size(egui::pos2(right - 52.0, cy), Vec2::new(92.0, 52.0)),
+    let positions = [
+        egui::pos2(left + 52.0, cy),
+        egui::pos2(left + 132.0, cy),
+        egui::pos2(left + 0.35 * width, cy),
+        egui::pos2(left + 0.62 * width, cy),
+        egui::pos2(left + 0.62 * width + 44.0, feedback_y),
+        egui::pos2(right - 52.0, cy),
     ];
-    let mut out = base;
-    for (i, rect) in out.iter_mut().enumerate() {
-        let offset = Vec2::new(
-            offsets[i].x.clamp(-170.0, 170.0),
-            offsets[i].y.clamp(-46.0, 118.0),
-        );
-        *rect = rect.translate(offset);
-    }
-    out
+    NodeKind::BASE
+        .iter()
+        .zip(positions)
+        .enumerate()
+        .map(|(id, (kind, center))| DiagramNode {
+            id: id as u32,
+            kind: *kind,
+            center,
+        })
+        .collect()
 }
 
-fn port_position(node: NodeId, side: PortSide, rect: Rect) -> egui::Pos2 {
-    match (node, side) {
-        (NodeId::Sum, PortSide::In) => egui::pos2(rect.left(), rect.center().y - 7.0),
-        (NodeId::Sum, PortSide::InMinus) => egui::pos2(rect.center().x, rect.bottom()),
-        (NodeId::Sum, PortSide::Out) => egui::pos2(rect.right(), rect.center().y),
+fn ensure_nodes(state: &mut DiagramState, canvas: Rect) {
+    if !state.initialized {
+        state.nodes = seed_nodes(canvas);
+        state.initialized = true;
+        state.canvas_origin = Some(canvas.min);
+    } else if let Some(prev_origin) = state.canvas_origin {
+        // Las posiciones de los nodos están en coordenadas de pantalla: si el
+        // área de scroll vertical u horizontal desplaza el lienzo, trasladamos
+        // todos los bloques junto con el origen del lienzo.
+        let delta = canvas.min - prev_origin;
+        if delta != Vec2::ZERO {
+            for node in &mut state.nodes {
+                node.center += delta;
+            }
+        }
+        state.canvas_origin = Some(canvas.min);
+    } else {
+        state.canvas_origin = Some(canvas.min);
+    }
+}
+
+fn clamp_node_center(center: egui::Pos2, size: Vec2, canvas: Rect) -> egui::Pos2 {
+    let half = size * 0.5;
+    let bounds = canvas.shrink(6.0);
+    egui::pos2(
+        center
+            .x
+            .clamp(bounds.left() + half.x, bounds.right() - half.x),
+        center
+            .y
+            .clamp(bounds.top() + half.y, bounds.bottom() - half.y),
+    )
+}
+
+fn add_node(state: &mut DiagramState, kind: NodeKind, canvas: Rect, at: Option<egui::Pos2>) -> u32 {
+    let center = at.unwrap_or_else(|| {
+        let n = state.nodes.len() as f32;
+        canvas.center() + Vec2::new(((n % 3.0) - 1.0) * 150.0, 54.0 + (n / 3.0) * 26.0)
+    });
+    let id = state.next_id;
+    state.next_id += 1;
+    state.nodes.push(DiagramNode {
+        id,
+        kind,
+        center: clamp_node_center(center, kind.size(), canvas),
+    });
+    id
+}
+
+/// Elimina un nodo del diagrama junto con todos sus enlaces, de modo que no
+/// queden conexiones huérfanas apuntando a un nodo inexistente.
+fn remove_diagram_node(state: &mut DiagramState, node_id: u32) {
+    state.nodes.retain(|node| node.id != node_id);
+    state
+        .links
+        .retain(|(from, to)| from.node != node_id && to.node != node_id);
+    if state.pending.is_some_and(|port| port.node == node_id) {
+        state.pending = None;
+    }
+}
+
+fn port_position(kind: NodeKind, side: PortSide, rect: Rect) -> egui::Pos2 {
+    match (kind, side) {
+        (NodeKind::Sum, PortSide::In) => egui::pos2(rect.left(), rect.center().y - 7.0),
+        (NodeKind::Sum, PortSide::InMinus) => egui::pos2(rect.center().x, rect.bottom()),
+        (NodeKind::Sum, PortSide::Out) => egui::pos2(rect.right(), rect.center().y),
         // El sensor vive en el camino de realimentación: entra por la derecha
         // y sale por la izquierda.
-        (NodeId::Sensor, PortSide::In) => rect.right_center(),
-        (NodeId::Sensor, PortSide::Out) => rect.left_center(),
+        (NodeKind::Sensor, PortSide::In) => rect.right_center(),
+        (NodeKind::Sensor, PortSide::Out) => rect.left_center(),
         (_, PortSide::In) | (_, PortSide::InMinus) => rect.left_center(),
         (_, PortSide::Out) => rect.right_center(),
     }
 }
 
-fn node_ports(node: NodeId) -> &'static [PortSide] {
-    match node {
-        NodeId::Sum => &[PortSide::In, PortSide::InMinus, PortSide::Out],
-        NodeId::Output => &[PortSide::In],
-        _ => &[PortSide::In, PortSide::Out],
+fn port_dir(kind: NodeKind, side: PortSide) -> Vec2 {
+    match (kind, side) {
+        (NodeKind::Sum, PortSide::In) => Vec2::new(-1.0, 0.0),
+        (NodeKind::Sum, PortSide::InMinus) => Vec2::new(0.0, 1.0),
+        (NodeKind::Sensor, PortSide::In) => Vec2::new(1.0, 0.0),
+        (_, PortSide::In) | (_, PortSide::InMinus) => Vec2::new(-1.0, 0.0),
+        (_, PortSide::Out) => Vec2::new(1.0, 0.0),
     }
 }
 
-fn route(from: egui::Pos2, to: egui::Pos2, to_node: NodeId, to_side: PortSide) -> Vec<egui::Pos2> {
-    if (from.y - to.y).abs() < 12.0 {
-        vec![from, to]
-    } else if to.y > from.y {
-        // El sensor recibe por su lado derecho: rodea el bloque antes de
-        // entrar para no atravesarlo.
-        if to_node == NodeId::Sensor && to_side == PortSide::In {
-            vec![
-                from,
-                egui::pos2(to.x + 18.0, from.y),
-                egui::pos2(to.x + 18.0, to.y),
-                to,
-            ]
-        } else {
-            vec![from, egui::pos2(from.x, to.y), to]
-        }
+fn route(
+    from: egui::Pos2,
+    to: egui::Pos2,
+    from_kind: NodeKind,
+    from_side: PortSide,
+    to_kind: NodeKind,
+    to_side: PortSide,
+) -> Vec<egui::Pos2> {
+    // Salida y entrada con un pequeño tramo recto en la dirección del puerto:
+    // así el cable siempre nace y muere perpendicular a la caja y el trazado
+    // ortogonal queda limpio aunque se arrastren los bloques.
+    let a = from + port_dir(from_kind, from_side) * 15.0;
+    let b = to + port_dir(to_kind, to_side) * 15.0;
+    let mut path = vec![from, a];
+    if (a.y - b.y).abs() < 0.5 {
+        path.push(b);
+    } else if (a.x - b.x).abs() < 0.5 {
+        // Sin desplazamiento horizontal: un único tramo vertical.
+        path.push(b);
     } else {
-        vec![from, egui::pos2(to.x, from.y), to]
+        let mid_x = (a.x + b.x) * 0.5;
+        path.push(egui::pos2(mid_x, a.y));
+        path.push(egui::pos2(mid_x, b.y));
+        path.push(b);
     }
+    path.push(to);
+    path.dedup_by(|p, q| (*p - *q).length() < 0.5);
+    path
 }
 
 fn polyline_point(path: &[egui::Pos2], fraction: f32) -> egui::Pos2 {
@@ -898,26 +1083,13 @@ fn polyline_point(path: &[egui::Pos2], fraction: f32) -> egui::Pos2 {
     *path.last().unwrap_or(&egui::Pos2::ZERO)
 }
 
-fn draw_wire(
-    painter: &egui::Painter,
-    path: &[egui::Pos2],
-    color: Color32,
-    time: f32,
-    animated: bool,
-) {
+fn draw_wire(painter: &egui::Painter, path: &[egui::Pos2], color: Color32) {
+    // Cable rígido: tramos rectos y gruesos, sin partículas móviles.
     for pair in path.windows(2) {
         painter.line_segment(
             [pair[0], pair[1]],
-            Stroke::new(1.6_f32, color.gamma_multiply(0.72)),
+            Stroke::new(2.4_f32, color.gamma_multiply(0.82)),
         );
-    }
-    if animated {
-        for k in 0..2 {
-            let f = (time * 0.32 + k as f32 * 0.5) % 1.0;
-            let p = polyline_point(path, f);
-            painter.circle_filled(p, 3.6, color.gamma_multiply(0.16));
-            painter.circle_filled(p, 1.8, color);
-        }
     }
     if path.len() >= 2 {
         let a = path[path.len() - 2];
@@ -929,8 +1101,8 @@ fn draw_wire(
             painter.add(egui::Shape::convex_polygon(
                 vec![
                     b,
-                    b - dir * 7.0 + normal * 3.6,
-                    b - dir * 7.0 - normal * 3.6,
+                    b - dir * 9.0 + normal * 4.6,
+                    b - dir * 9.0 - normal * 4.6,
                 ],
                 color,
                 Stroke::NONE,
@@ -1002,28 +1174,23 @@ fn draw_summing_node(painter: &egui::Painter, rect: Rect) {
     let center = rect.center();
     let radius = rect.width() * 0.5;
     painter.circle_filled(center, radius, CARD_ALT);
-    painter.circle_stroke(center, radius, Stroke::new(1.5_f32, TEXT_SOFT));
+    painter.circle_stroke(center, radius, Stroke::new(1.8_f32, TEXT_SOFT));
     painter.line_segment(
         [
             egui::pos2(center.x - radius * 0.45, center.y),
             egui::pos2(center.x + radius * 0.45, center.y),
         ],
-        Stroke::new(1.4_f32, TEXT_SOFT),
+        Stroke::new(1.6_f32, TEXT_SOFT),
     );
     painter.line_segment(
         [
             egui::pos2(center.x, center.y - radius * 0.45),
             egui::pos2(center.x, center.y + radius * 0.45),
         ],
-        Stroke::new(1.4_f32, TEXT_SOFT),
+        Stroke::new(1.6_f32, TEXT_SOFT),
     );
-    painter.text(
-        egui::pos2(rect.left() + 6.0, center.y - 7.0),
-        Align2::CENTER_CENTER,
-        "+",
-        FontId::new(9.0, egui::FontFamily::Monospace),
-        CYAN,
-    );
+    // Solo se marca la entrada negativa de realimentación; el signo "+" de la
+    // entrada directa se sobreentiende y recargaba el símbolo.
     painter.text(
         egui::pos2(center.x - 7.0, rect.bottom() - 5.0),
         Align2::CENTER_CENTER,
@@ -1036,7 +1203,7 @@ fn draw_summing_node(painter: &egui::Painter, rect: Rect) {
 fn draw_node(
     painter: &egui::Painter,
     rect: Rect,
-    node: NodeId,
+    kind: NodeKind,
     lab: Lab,
     control: &ControlConfig,
     sensor: &SensorConfig,
@@ -1045,11 +1212,11 @@ fn draw_node(
     time: f32,
     custom_active: bool,
 ) {
-    if node == NodeId::Sum {
+    if kind == NodeKind::Sum {
         draw_summing_node(painter, rect);
         return;
     }
-    let color = node.color();
+    let color = kind.color();
     painter.rect_filled(
         rect.translate(Vec2::new(0.0, 3.0)),
         CornerRadius::same(10),
@@ -1074,26 +1241,18 @@ fn draw_node(
         CornerRadius::same(2),
         color,
     );
-    let glyph = match node {
-        NodeId::Source => "∿",
-        NodeId::Controller => "C",
-        NodeId::Plant => "P",
-        NodeId::Sensor => "H",
-        NodeId::Output => "→",
-        NodeId::Sum => "",
-    };
     painter.text(
         rect.right_top() + Vec2::new(-11.0, 11.0),
         Align2::RIGHT_TOP,
-        glyph,
+        kind.glyph(),
         FontId::new(10.0, egui::FontFamily::Monospace),
         color.gamma_multiply(0.85),
     );
 
-    let (title, subtitle, formula) = match node {
-        NodeId::Source => (t("Referencia"), "r(t)", t("consigna")),
-        NodeId::Controller => (t("Controlador"), control.mode.label(), "C(s)"),
-        NodeId::Plant => (
+    let (title, subtitle, formula) = match kind {
+        NodeKind::Source => (t("Referencia"), "r(t)", t("consigna")),
+        NodeKind::Controller => (t("Controlador"), control.mode.label(), "C(s)"),
+        NodeKind::Plant => (
             t("Planta"),
             lab.short(),
             if custom_active {
@@ -1102,9 +1261,13 @@ fn draw_node(
                 "P(s)"
             },
         ),
-        NodeId::Sensor => (t("Sensor"), sensor.kind.short(), "H_s(s)"),
-        NodeId::Output => (t("Salida"), lab.output_name(), "y(t)"),
-        NodeId::Sum => ("", "", ""),
+        NodeKind::Sensor => (t("Sensor"), sensor.kind.short(), "H_s(s)"),
+        NodeKind::Output => (t("Salida"), lab.output_name(), "y(t)"),
+        NodeKind::Gain => (t("Ganancia"), "K", "K"),
+        NodeKind::Integrator => (t("Integrador"), "1/s", "∫ e dt"),
+        NodeKind::Derivative => (t("Derivador"), "s", "d/dt"),
+        NodeKind::Scope => (t("Registro"), "señal", "y(t)"),
+        NodeKind::Sum => ("", "", ""),
     };
     painter.text(
         egui::pos2(rect.center().x, rect.center().y - 15.0),
@@ -1133,10 +1296,10 @@ fn draw_node(
         egui::pos2(rect.left() + 10.0, rect.bottom() - 17.0),
         egui::pos2(rect.right() - 10.0, rect.bottom() - 6.0),
     );
-    match node {
-        NodeId::Source => draw_scrolling_wave(painter, wave_rect, waveform, time, CYAN),
-        NodeId::Plant => draw_sparkline(painter, wave_rect, &trace.output, AMBER),
-        NodeId::Controller => {
+    match kind {
+        NodeKind::Source => draw_scrolling_wave(painter, wave_rect, waveform, time, CYAN),
+        NodeKind::Plant => draw_sparkline(painter, wave_rect, &trace.output, AMBER),
+        NodeKind::Controller => {
             let n = 14;
             for k in 0..n {
                 let f = k as f32 / (n - 1) as f32;
@@ -1154,9 +1317,16 @@ fn draw_node(
                 );
             }
         }
-        NodeId::Sensor => {
+        NodeKind::Sensor => {
             draw_scrolling_wave(painter, wave_rect, Waveform::Sine, time * 1.3, VIOLET)
         }
+        NodeKind::Integrator => {
+            draw_scrolling_wave(painter, wave_rect, Waveform::Triangle, time * 0.8, CYAN)
+        }
+        NodeKind::Derivative => {
+            draw_scrolling_wave(painter, wave_rect, Waveform::Square, time * 1.1, VIOLET)
+        }
+        NodeKind::Scope => draw_sparkline(painter, wave_rect, &trace.output, GREEN),
         _ => {}
     }
 }
@@ -1257,7 +1427,6 @@ fn parse_coeffs(text: &str) -> Option<Vec<f64>> {
 #[allow(clippy::too_many_arguments)]
 fn draw_closed_loop(
     ui: &mut Ui,
-    rect: Rect,
     lab: Lab,
     control: &ControlConfig,
     sensor: &SensorConfig,
@@ -1269,217 +1438,371 @@ fn draw_closed_loop(
     let mut state = ui
         .data(|data| data.get_temp::<DiagramState>(id))
         .unwrap_or_default();
-    let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, CornerRadius::same(9), BG_DEEP);
-    painter.rect_stroke(
-        rect,
-        CornerRadius::same(9),
-        Stroke::new(1.0_f32, BORDER),
-        StrokeKind::Inside,
-    );
-    let step = 34.0;
-    let mut x = rect.left();
-    while x < rect.right() {
-        painter.line_segment(
-            [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
-            Stroke::new(1.0_f32, GRID),
-        );
-        x += step;
-    }
-    let mut y = rect.top();
-    while y < rect.bottom() {
-        painter.line_segment(
-            [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
-            Stroke::new(1.0_f32, GRID),
-        );
-        y += step;
-    }
-    painter.text(
-        rect.left_top() + Vec2::new(12.0, 10.0),
-        Align2::LEFT_TOP,
-        t("REALIMENTACIÓN CON SENSOR · arrastra, conecta y edita"),
-        semi(8.0),
-        FAINT,
-    );
-    painter.text(
-        rect.right_top() + Vec2::new(-12.0, 10.0),
-        Align2::RIGHT_TOP,
-        sensor.kind.model_short(),
-        FontId::new(8.0, egui::FontFamily::Monospace),
-        VIOLET,
-    );
 
-    // 1. Arrastrar bloques.
-    let mut rects = node_rects(rect, &state.offsets);
-    for node in NodeId::ALL {
-        let index = node.index();
-        let response = ui.interact(
-            rects[index],
-            id.with(("node", index)),
-            Sense::click_and_drag(),
-        );
-        if response.dragged() {
-            state.offsets[index] += response.drag_delta();
-        }
-        if response.hovered() || response.dragged() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-        }
-    }
-    rects = node_rects(rect, &state.offsets);
-
-    // 2. Puertos y conexiones.
-    let mut ports: Vec<(PortId, egui::Pos2)> = Vec::new();
-    for node in NodeId::ALL {
-        for side in node_ports(node) {
-            ports.push((
-                PortId { node, side: *side },
-                port_position(node, *side, rects[node.index()]),
-            ));
-        }
-    }
-    for (port, position) in &ports {
-        let response = ui.interact(
-            Rect::from_center_size(*position, Vec2::splat(16.0)),
-            id.with(("port", port.node.index(), port.side.index())),
-            Sense::drag(),
-        );
-        if response.drag_started() {
-            state.pending = Some(*port);
-        }
-        if response.hovered() || response.dragged() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-    }
-    if state.pending.is_some() {
-        if let (Some(pointer), Some((_, start))) = (
-            ui.input(|i| i.pointer.interact_pos()),
-            ports.iter().find(|(port, _)| Some(*port) == state.pending),
-        ) {
-            ui.painter()
-                .line_segment([*start, pointer], Stroke::new(1.4_f32, ACCENT));
-        }
-        if ui.input(|i| i.pointer.any_released()) {
-            let target = ui.input(|i| i.pointer.interact_pos()).and_then(|pointer| {
-                ports
-                    .iter()
-                    .find(|(_, position)| (*position - pointer).length() < 16.0)
-                    .map(|(port, _)| *port)
-            });
-            if let (Some(pending), Some(target)) = (state.pending, target) {
-                if pending.node != target.node {
-                    if pending.side == PortSide::Out && target.side != PortSide::Out {
-                        state.links.retain(|(_, to)| *to != target);
-                        state.links.push((pending, target));
-                    } else if target.side == PortSide::Out && pending.side != PortSide::Out {
-                        state.links.retain(|(_, to)| *to != pending);
-                        state.links.push((target, pending));
+    // Biblioteca de bloques: se puede pulsar para añadir o arrastrar al
+    // lienzo para colocarlo en el punto de suelte.
+    let mut requested: Option<NodeKind> = None;
+    Frame::new()
+        .fill(CARD_ALT)
+        .corner_radius(9)
+        .stroke(Stroke::new(1.0_f32, BORDER))
+        .inner_margin(egui::Margin::symmetric(9, 5))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(t("BIBLIOTECA")).font(semi(8.2)).color(FAINT));
+                for kind in NodeKind::LIBRARY {
+                    let response = library_chip(ui, kind);
+                    if response.clicked() {
+                        requested = Some(kind);
                     }
                 }
+                ui.label(
+                    RichText::new(t("arrastra o pulsa para añadir · × para borrar"))
+                        .size(8.2)
+                        .color(FAINT),
+                );
+            });
+        });
+    ui.add_space(6.0);
+
+    // El lienzo conserva la geometría de escritorio (720 px lógicos) y se
+    // desplaza en horizontal dentro de paneles estrechos. Así los bloques y
+    // sus etiquetas no se recortan ni se montan unos sobre otros en móvil.
+    let viewport_width = ui.available_width();
+    let canvas_width = viewport_width.max(720.0);
+    egui::ScrollArea::horizontal()
+        .id_salt(("closed-loop-canvas", lab as usize))
+        .max_width(viewport_width)
+        .auto_shrink([false, true])
+        .scroll_source(egui::scroll_area::ScrollSource {
+            scroll_bar: true,
+            // En táctil se arrastra para recorrer el lienzo; con ratón el
+            // arrastre mueve los bloques y queda la barra de desplazamiento.
+            drag: ui.input(|i| i.any_touches()),
+            mouse_wheel: false,
+        })
+        .show(ui, |ui| {
+            ui.set_width(canvas_width);
+            let width = canvas_width;
+            let (rect, canvas_response) =
+                ui.allocate_exact_size(Vec2::new(width, 448.0), Sense::hover());
+            ensure_nodes(&mut state, rect);
+            if let Some(kind) = canvas_response.dnd_release_payload::<NodeKind>() {
+                let at = ui.input(|i| i.pointer.interact_pos());
+                add_node(&mut state, *kind, rect, at);
             }
-            state.pending = None;
-        }
-    }
+            if let Some(kind) = requested {
+                add_node(&mut state, kind, rect, None);
+            }
 
-    // 3. Borrar conexiones con el botón que aparece en el centro del cable.
-    let mut remove_link = None;
-    for (index, (from, to)) in state.links.iter().enumerate() {
-        let path = route(
-            port_position(from.node, from.side, rects[from.node.index()]),
-            port_position(to.node, to.side, rects[to.node.index()]),
-            to.node,
-            to.side,
-        );
-        let middle = polyline_point(&path, 0.5);
-        let response = ui.interact(
-            Rect::from_center_size(middle, Vec2::splat(16.0)),
-            id.with(("link", index)),
-            Sense::click(),
-        );
-        if response.hovered() {
-            ui.painter().circle_filled(middle, 7.0, CORAL_DEEP);
-            ui.painter()
-                .text(middle, Align2::CENTER_CENTER, "×", semi(10.0), CORAL);
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        if response.clicked() {
-            remove_link = Some(index);
-        }
-    }
-    if let Some(index) = remove_link {
-        state.links.remove(index);
-    }
+            let painter = ui.painter_at(rect);
+            painter.rect_filled(rect, CornerRadius::same(9), BG_DEEP);
+            painter.rect_stroke(
+                rect,
+                CornerRadius::same(9),
+                Stroke::new(1.0_f32, BORDER),
+                StrokeKind::Inside,
+            );
+            let step = 34.0;
+            let mut x = rect.left();
+            while x < rect.right() {
+                painter.line_segment(
+                    [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
+                    Stroke::new(1.0_f32, GRID),
+                );
+                x += step;
+            }
+            let mut y = rect.top();
+            while y < rect.bottom() {
+                painter.line_segment(
+                    [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+                    Stroke::new(1.0_f32, GRID),
+                );
+                y += step;
+            }
+            painter.text(
+                rect.left_top() + Vec2::new(12.0, 10.0),
+                Align2::LEFT_TOP,
+                t("REALIMENTACIÓN CON SENSOR · arrastra, conecta y edita"),
+                semi(8.0),
+                FAINT,
+            );
+            painter.text(
+                rect.right_top() + Vec2::new(-12.0, 10.0),
+                Align2::RIGHT_TOP,
+                sensor.kind.model_short(),
+                FontId::new(8.0, egui::FontFamily::Monospace),
+                VIOLET,
+            );
 
-    // 4. Cables animados.
-    for (from, to) in &state.links {
-        let path = route(
-            port_position(from.node, from.side, rects[from.node.index()]),
-            port_position(to.node, to.side, rects[to.node.index()]),
-            to.node,
-            to.side,
-        );
-        draw_wire(&painter, &path, from.node.color(), time, true);
-    }
+            // 1. Arrastrar bloques y preparar sus botones de borrado.
+            let mut remove_node = None;
+            let mut delete_badges: Vec<(Rect, bool)> = Vec::new();
+            for node in state.nodes.iter_mut() {
+                let node_rect = node.rect();
+                let response = ui.interact(
+                    node_rect,
+                    id.with(("node", node.id)),
+                    Sense::click_and_drag(),
+                );
+                if response.dragged() {
+                    node.center = clamp_node_center(
+                        node.center + response.drag_delta(),
+                        node.kind.size(),
+                        rect,
+                    );
+                }
+                if response.hovered() || response.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                }
+                let badge = Rect::from_center_size(
+                    node.rect().right_top() + Vec2::new(-2.0, 2.0),
+                    Vec2::splat(18.0),
+                );
+                let badge_response =
+                    ui.interact(badge, id.with(("delete-node", node.id)), Sense::click());
+                if badge_response.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if badge_response.clicked() {
+                    remove_node = Some(node.id);
+                }
+                if response.hovered() || badge_response.hovered() {
+                    delete_badges.push((badge, badge_response.hovered()));
+                }
+            }
+            if let Some(node_id) = remove_node {
+                remove_diagram_node(&mut state, node_id);
+            }
 
-    // 5. Bloques.
-    let custom_active = state.custom.is_some();
-    for node in NodeId::ALL {
-        draw_node(
-            &painter,
-            rects[node.index()],
-            node,
-            lab,
-            control,
-            sensor,
-            waveform,
-            trace,
-            time,
-            custom_active,
-        );
-    }
+            let kind_of = |state: &DiagramState, node_id: u32| {
+                state
+                    .nodes
+                    .iter()
+                    .find(|node| node.id == node_id)
+                    .map(|node| node.kind)
+            };
+            let rect_of = |state: &DiagramState, node_id: u32| {
+                state
+                    .nodes
+                    .iter()
+                    .find(|node| node.id == node_id)
+                    .map(|node| node.rect())
+            };
 
-    // 6. Puertos.
-    for (port, position) in &ports {
-        let color = port.node.color();
-        painter.circle_filled(*position, 4.4, BG_DEEP);
-        painter.circle_stroke(*position, 4.4, Stroke::new(1.4_f32, color));
-        painter.circle_filled(*position, 2.0, color);
-    }
+            // 2. Puertos y conexiones.
+            let mut ports: Vec<(PortId, egui::Pos2)> = Vec::new();
+            for node in &state.nodes {
+                for side in node.kind.ports() {
+                    ports.push((
+                        PortId {
+                            node: node.id,
+                            side: *side,
+                        },
+                        port_position(node.kind, *side, node.rect()),
+                    ));
+                }
+            }
+            for (port, position) in &ports {
+                let response = ui.interact(
+                    Rect::from_center_size(*position, Vec2::splat(18.0)),
+                    id.with(("port", port.node, port.side.index())),
+                    Sense::drag(),
+                );
+                if response.drag_started() {
+                    state.pending = Some(*port);
+                }
+                if response.hovered() || response.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+            }
+            if state.pending.is_some() {
+                if let (Some(pointer), Some((_, start))) = (
+                    ui.input(|i| i.pointer.interact_pos()),
+                    ports.iter().find(|(port, _)| Some(*port) == state.pending),
+                ) {
+                    painter.line_segment([*start, pointer], Stroke::new(2.0_f32, ACCENT));
+                }
+                if ui.input(|i| i.pointer.any_released()) {
+                    let target = ui.input(|i| i.pointer.interact_pos()).and_then(|pointer| {
+                        ports
+                            .iter()
+                            .find(|(_, position)| (*position - pointer).length() < 18.0)
+                            .map(|(port, _)| *port)
+                    });
+                    if let (Some(pending), Some(target)) = (state.pending, target) {
+                        if pending.node != target.node {
+                            let pair = if pending.side == PortSide::Out
+                                && target.side != PortSide::Out
+                            {
+                                Some((pending, target))
+                            } else if target.side == PortSide::Out && pending.side != PortSide::Out
+                            {
+                                Some((target, pending))
+                            } else {
+                                None
+                            };
+                            if let Some((from, to)) = pair {
+                                state.links.retain(|(_, existing)| *existing != to);
+                                state.links.push((from, to));
+                            }
+                        }
+                    }
+                    state.pending = None;
+                }
+            }
 
-    // 7. Mini osciloscopios con canal alfa.
-    let sensor_connected = state.links.iter().any(|(from, to)| {
-        from.node == NodeId::Plant
-            && from.side == PortSide::Out
-            && to.node == NodeId::Sensor
-            && to.side == PortSide::In
-    });
-    let scope_gap = 10.0;
-    let scope_w = (rect.width() - 3.0 * 16.0 - scope_gap) * 0.5;
-    let scope_y = rect.top() + 246.0;
-    let pre_rect = Rect::from_min_size(
-        egui::pos2(rect.left() + 16.0, scope_y),
-        Vec2::new(scope_w, 86.0),
-    );
-    let post_rect = Rect::from_min_size(
-        egui::pos2(pre_rect.right() + scope_gap, scope_y),
-        Vec2::new(scope_w, 86.0),
-    );
-    draw_mini_scope(
-        ui,
-        pre_rect,
-        &trace.output,
-        AMBER,
-        t("y(t) · salida de planta (pre-realimentación)"),
-        true,
-    );
-    let sensor_signal: Vec<f64> = trace.output.iter().map(|v| v * sensor.gain).collect();
-    draw_mini_scope(
-        ui,
-        post_rect,
-        &sensor_signal,
-        VIOLET,
-        t("y_m(t) · salida del sensor (post-realimentación)"),
-        sensor_connected,
-    );
+            // 3. Borrar conexiones con el botón que aparece en el centro del cable.
+            let mut remove_link = None;
+            for (index, (from, to)) in state.links.iter().enumerate() {
+                let (Some(from_kind), Some(to_kind), Some(from_rect), Some(to_rect)) = (
+                    kind_of(&state, from.node),
+                    kind_of(&state, to.node),
+                    rect_of(&state, from.node),
+                    rect_of(&state, to.node),
+                ) else {
+                    continue;
+                };
+                let path = route(
+                    port_position(from_kind, from.side, from_rect),
+                    port_position(to_kind, to.side, to_rect),
+                    from_kind,
+                    from.side,
+                    to_kind,
+                    to.side,
+                );
+                let middle = polyline_point(&path, 0.5);
+                let response = ui.interact(
+                    Rect::from_center_size(middle, Vec2::splat(16.0)),
+                    id.with(("link", index)),
+                    Sense::click(),
+                );
+                if response.hovered() {
+                    painter.circle_filled(middle, 7.0, CORAL_DEEP);
+                    painter.text(middle, Align2::CENTER_CENTER, "×", semi(10.0), CORAL);
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if response.clicked() {
+                    remove_link = Some(index);
+                }
+            }
+            if let Some(index) = remove_link {
+                state.links.remove(index);
+            }
+
+            // 4. Cables rígidos y ortogonales.
+            for (from, to) in &state.links {
+                let (Some(from_kind), Some(to_kind), Some(from_rect), Some(to_rect)) = (
+                    kind_of(&state, from.node),
+                    kind_of(&state, to.node),
+                    rect_of(&state, from.node),
+                    rect_of(&state, to.node),
+                ) else {
+                    continue;
+                };
+                let path = route(
+                    port_position(from_kind, from.side, from_rect),
+                    port_position(to_kind, to.side, to_rect),
+                    from_kind,
+                    from.side,
+                    to_kind,
+                    to.side,
+                );
+                draw_wire(&painter, &path, from_kind.color());
+            }
+
+            // 5. Bloques.
+            let custom_active = state.custom.is_some();
+            for node in &state.nodes {
+                draw_node(
+                    &painter,
+                    node.rect(),
+                    node.kind,
+                    lab,
+                    control,
+                    sensor,
+                    waveform,
+                    trace,
+                    time,
+                    custom_active,
+                );
+            }
+
+            // 6. Botones de borrado y puertos por encima de los bloques.
+            for (badge, hovered) in &delete_badges {
+                painter.circle_filled(
+                    badge.center(),
+                    7.5,
+                    if *hovered { CORAL_DEEP } else { BG_DEEP },
+                );
+                painter.circle_stroke(
+                    badge.center(),
+                    7.5,
+                    Stroke::new(
+                        1.0_f32,
+                        if *hovered {
+                            CORAL
+                        } else {
+                            BORDER_STRONG.gamma_multiply(0.7)
+                        },
+                    ),
+                );
+                painter.text(
+                    badge.center(),
+                    Align2::CENTER_CENTER,
+                    "×",
+                    semi(9.0),
+                    if *hovered { CORAL } else { FAINT },
+                );
+            }
+            for (port, position) in &ports {
+                let color = kind_of(&state, port.node)
+                    .map(|kind| kind.color())
+                    .unwrap_or(TEXT_SOFT);
+                painter.circle_filled(*position, 4.8, BG_DEEP);
+                painter.circle_stroke(*position, 4.8, Stroke::new(1.6_f32, color));
+                painter.circle_filled(*position, 2.2, color);
+            }
+
+            // 7. Mini osciloscopios con canal alfa y altura suficiente para leer la
+            // señal sin quedar aplastados.
+            let sensor_connected = state.links.iter().any(|(from, to)| {
+                kind_of(&state, from.node) == Some(NodeKind::Plant)
+                    && from.side == PortSide::Out
+                    && kind_of(&state, to.node) == Some(NodeKind::Sensor)
+                    && to.side == PortSide::In
+            });
+            let scope_gap = 10.0;
+            let scope_w = (rect.width() - 3.0 * 16.0 - scope_gap) * 0.5;
+            let scope_h = 116.0;
+            let scope_y = rect.bottom() - scope_h - 14.0;
+            let pre_rect = Rect::from_min_size(
+                egui::pos2(rect.left() + 16.0, scope_y),
+                Vec2::new(scope_w, scope_h),
+            );
+            let post_rect = Rect::from_min_size(
+                egui::pos2(pre_rect.right() + scope_gap, scope_y),
+                Vec2::new(scope_w, scope_h),
+            );
+            draw_mini_scope(
+                ui,
+                pre_rect,
+                &trace.output,
+                AMBER,
+                t("y(t) · salida de planta (pre-realimentación)"),
+                true,
+            );
+            let sensor_signal: Vec<f64> = trace.output.iter().map(|v| v * sensor.gain).collect();
+            draw_mini_scope(
+                ui,
+                post_rect,
+                &sensor_signal,
+                VIOLET,
+                t("y_m(t) · salida del sensor (post-realimentación)"),
+                sensor_connected,
+            );
+        });
 
     // 8. Editor de la función de transferencia de la planta.
     ui.add_space(4.0);
@@ -1565,6 +1888,37 @@ fn draw_closed_loop(
         *data.get_temp_mut_or_default::<DiagramState>(id) = state;
     });
     result
+}
+
+fn library_chip(ui: &mut Ui, kind: NodeKind) -> egui::Response {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(kind.label().to_string(), semi(8.4), TEXT_SOFT);
+    let pad = Vec2::new(7.0, 3.0);
+    let dot_w = 6.0;
+    let gap = 5.0;
+    let size = Vec2::new(
+        pad.x * 2.0 + dot_w + gap + galley.size().x,
+        pad.y * 2.0 + galley.size().y.max(dot_w),
+    );
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    response.dnd_set_drag_payload(kind);
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        CornerRadius::same(7),
+        CARD,
+        Stroke::new(1.0_f32, kind.color().gamma_multiply(0.42)),
+        StrokeKind::Inside,
+    );
+    let dot_center = egui::pos2(rect.left() + pad.x + dot_w * 0.5, rect.center().y);
+    painter.circle_filled(dot_center, 2.4, kind.color());
+    let text_pos = egui::pos2(
+        rect.left() + pad.x + dot_w + gap,
+        rect.center().y - galley.size().y * 0.5,
+    );
+    painter.galley(text_pos, galley, TEXT_SOFT);
+    response
 }
 
 fn block(
@@ -1839,21 +2193,35 @@ fn formula_box(ui: &mut Ui, text: &str, color: Color32) {
 }
 
 fn info_chip(ui: &mut Ui, label: &str, value: &str, color: Color32) {
-    Frame::new()
-        .fill(color.gamma_multiply(0.07))
-        .corner_radius(20)
-        .stroke(Stroke::new(1.0_f32, color.gamma_multiply(0.28)))
-        .inner_margin(egui::Margin::symmetric(8, 3))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(label).font(semi(8.5)).color(MUTED));
-                ui.label(
-                    RichText::new(value)
-                        .font(FontId::new(8.6, egui::FontFamily::Monospace))
-                        .color(color),
-                );
-            });
-        });
+    let label_galley = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), semi(8.5), MUTED);
+    let value_galley = ui.painter().layout_no_wrap(
+        value.to_string(),
+        FontId::new(8.6, egui::FontFamily::Monospace),
+        color,
+    );
+    let pad = Vec2::new(8.0, 3.0);
+    let gap = 5.0;
+    let content_w = label_galley.size().x + gap + value_galley.size().x;
+    let content_h = label_galley.size().y.max(value_galley.size().y);
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::new(content_w, content_h) + pad * 2.0, Sense::hover());
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(20),
+        color.gamma_multiply(0.07),
+        Stroke::new(1.0_f32, color.gamma_multiply(0.28)),
+        StrokeKind::Inside,
+    );
+    let y_label = rect.center().y - label_galley.size().y * 0.5;
+    let y_val = rect.center().y - value_galley.size().y * 0.5;
+    let x_label = rect.left() + pad.x;
+    let x_val = x_label + label_galley.size().x + gap;
+    ui.painter()
+        .galley(egui::pos2(x_label, y_label), label_galley, MUTED);
+    ui.painter()
+        .galley(egui::pos2(x_val, y_val), value_galley, color);
 }
 
 fn card(ui: &mut Ui, title: &str, subtitle: &str, body: impl FnOnce(&mut Ui)) {
@@ -1864,10 +2232,18 @@ fn card(ui: &mut Ui, title: &str, subtitle: &str, body: impl FnOnce(&mut Ui)) {
         .inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
+            // En una fila horizontal las etiquetas no se parten, así que un
+            // subtítulo largo ensanchaba la tarjeta y recortaba todo el panel
+            // en móvil. En estrecho se apila título y subtítulo.
+            if ui.available_width() < 620.0 {
                 ui.label(RichText::new(t(title)).font(semi(13.2)).color(TEXT));
                 ui.label(RichText::new(t(subtitle)).size(9.0).color(MUTED));
-            });
+            } else {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(t(title)).font(semi(13.2)).color(TEXT));
+                    ui.label(RichText::new(t(subtitle)).size(9.0).color(MUTED));
+                });
+            }
             ui.add_space(5.0);
             body(ui);
         });
@@ -1905,11 +2281,13 @@ mod tests {
         let control = ControlConfig::default();
         let mut sensor = SensorConfig::default_for(Lab::Rlc);
         let trace = Trace::default();
-        let mut input = egui::RawInput::default();
-        input.screen_rect = Some(Rect::from_min_size(
-            egui::Pos2::ZERO,
-            Vec2::new(1200.0, 900.0),
-        ));
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(1200.0, 900.0),
+            )),
+            ..Default::default()
+        };
         let output = ctx.run(input, |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 draw_tab(
@@ -1921,9 +2299,63 @@ mod tests {
                     &mut sensor,
                     Waveform::Sine,
                     &trace,
+                    0,
                 );
             });
         });
         assert!(!output.shapes.is_empty());
+    }
+
+    #[test]
+    fn library_adds_dynamic_nodes_with_unique_ids() {
+        let canvas = Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1200.0, 720.0));
+        let mut state = DiagramState::default();
+        ensure_nodes(&mut state, canvas);
+        let seeded = state.nodes.len();
+        assert!(seeded >= 6);
+
+        let first = add_node(&mut state, NodeKind::Integrator, canvas, None);
+        let second = add_node(&mut state, NodeKind::Integrator, canvas, None);
+        assert_ne!(first, second);
+        assert_eq!(state.nodes.len(), seeded + 2);
+        assert_eq!(state.nodes.last().map(|n| n.id), Some(second));
+        // Los nodos nuevos se limitan al lienzo.
+        for node in &state.nodes {
+            assert!(canvas.contains_rect(node.rect()));
+        }
+    }
+
+    #[test]
+    fn removing_node_prunes_its_links_and_pending_port() {
+        let canvas = Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1200.0, 720.0));
+        let mut state = DiagramState::default();
+        ensure_nodes(&mut state, canvas);
+        let source = state.nodes[0].id;
+        let extra = add_node(&mut state, NodeKind::Gain, canvas, None);
+        state.links.push((
+            PortId {
+                node: source,
+                side: PortSide::Out,
+            },
+            PortId {
+                node: extra,
+                side: PortSide::In,
+            },
+        ));
+        state.pending = Some(PortId {
+            node: extra,
+            side: PortSide::Out,
+        });
+        let before = state.nodes.len();
+
+        remove_diagram_node(&mut state, extra);
+
+        assert_eq!(state.nodes.len(), before - 1);
+        assert!(state.nodes.iter().all(|node| node.id != extra));
+        assert!(state
+            .links
+            .iter()
+            .all(|(from, to)| from.node != extra && to.node != extra));
+        assert!(state.pending.is_none());
     }
 }

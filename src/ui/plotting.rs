@@ -131,6 +131,8 @@ pub struct ScopeStyle {
     pub window: f64,
     pub dc_gain: f64,
     pub show_input: bool,
+    /// Si es `Some(t)`, la ventana se centra en `t` (revisión del historial).
+    pub center: Option<f64>,
 }
 
 /// Dibuja el "osciloscopio": la salida del sistema frente al tiempo.
@@ -150,16 +152,25 @@ pub fn draw_scope(ui: &mut Ui, rect: Rect, trace: &Trace, style: &ScopeStyle, re
         return;
     }
 
-    // Ventana visible: los últimos `window` segundos de la traza.
+    // Ventana visible: los últimos `window` segundos de la traza o, en modo
+    // revisión, una ventana centrada en el instante elegido.
     let t_end = trace.t.last().copied().unwrap_or(0.0);
     let t_start = trace.t.first().copied().unwrap_or(t_end);
     let mut x0 = (t_end - style.window).max(0.0);
-    // Si la traza empieza más tarde que la ventana (por ejemplo, una réplica
-    // creada a mitad de simulación), desplaza el eje para mostrar los datos.
-    if t_start > x0 + style.window * 0.35 {
-        x0 = (t_start - style.window * 0.04).max(0.0);
+    let mut x1 = x0 + style.window.max(0.1);
+    if let Some(center) = style.center {
+        let half = style.window.max(0.1) * 0.5;
+        x0 = center - half;
+        x1 = center + half;
+    } else {
+        // Si la traza empieza más tarde que la ventana (por ejemplo, una
+        // réplica creada a mitad de simulación), desplaza el eje para mostrar
+        // los datos.
+        if t_start > x0 + style.window * 0.35 {
+            x0 = (t_start - style.window * 0.04).max(0.0);
+            x1 = x0 + style.window.max(0.1);
+        }
     }
-    let x1 = x0 + style.window.max(0.1);
     let mut y_min = f64::INFINITY;
     let mut y_max = f64::NEG_INFINITY;
     let mut has_data = false;
@@ -242,6 +253,30 @@ pub fn draw_scope(ui: &mut Ui, rect: Rect, trace: &Trace, style: &ScopeStyle, re
             FontId::new(9.0, egui::FontFamily::Monospace),
             MUTED,
         );
+    }
+
+    // Marca del "presente" cuando se revisa el historial: el instante elegido
+    // queda exactamente en el centro de la gráfica.
+    if let Some(center) = style.center {
+        let x = map_x(center, x0, x1, plot);
+        if x >= plot.left() - 1.0 && x <= plot.right() + 1.0 {
+            painter.rect_filled(
+                Rect::from_min_max(plot.min, egui::pos2(x, plot.bottom())),
+                CornerRadius::ZERO,
+                Color32::from_white_alpha(4),
+            );
+            painter.line_segment(
+                [egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())],
+                Stroke::new(1.2_f32, AMBER.gamma_multiply(0.8)),
+            );
+            painter.text(
+                egui::pos2(x, plot.top() + 3.0),
+                Align2::CENTER_TOP,
+                format!("AHORA · {center:.2} s"),
+                FontId::new(8.6, egui::FontFamily::Monospace),
+                AMBER,
+            );
+        }
     }
 
     let mut out_pts = Vec::new();
@@ -377,6 +412,8 @@ pub struct LargeScopeStyle<'a> {
     pub window: f64,
     /// Instante final común para alinear los dos osciloscopios.
     pub time_end: f64,
+    /// Si es `Some(t)`, la ventana se centra en `t` (revisión del historial).
+    pub center: Option<f64>,
     /// Ganancia DC que traduce una excitación de lazo abierto a unidades de
     /// salida. En lazo cerrado la referencia ya viene en esas unidades.
     pub dc_gain: f64,
@@ -408,8 +445,13 @@ pub fn draw_large_scope(
     }
 
     let t_end = style.time_end;
-    let x0 = (t_end - style.window).max(0.0);
-    let x1 = x0 + style.window.max(0.1);
+    let (x0, x1) = if let Some(center) = style.center {
+        let half = style.window.max(0.1) * 0.5;
+        (center - half, center + half)
+    } else {
+        let x0 = (t_end - style.window).max(0.0);
+        (x0, x0 + style.window.max(0.1))
+    };
 
     let mut y_min = f64::INFINITY;
     let mut y_max = f64::NEG_INFINITY;
@@ -521,11 +563,40 @@ pub fn draw_large_scope(
         );
         painter.text(
             egui::pos2(x, plot.bottom() + 6.0),
-            Align2::CENTER_TOP,
+            if k == 0 {
+                Align2::LEFT_TOP
+            } else if k == 4 {
+                Align2::RIGHT_TOP
+            } else {
+                Align2::CENTER_TOP
+            },
             format!("{t:.2}s"),
             FontId::new(9.0, egui::FontFamily::Monospace),
             MUTED,
         );
+    }
+
+    // Marca del instante revisado, siempre en el centro geométrico del scope.
+    if let Some(center) = style.center {
+        let x = map_x(center, x0, x1, plot);
+        if x >= plot.left() - 1.0 && x <= plot.right() + 1.0 {
+            painter.rect_filled(
+                Rect::from_min_max(plot.min, egui::pos2(x, plot.bottom())),
+                CornerRadius::ZERO,
+                Color32::from_white_alpha(4),
+            );
+            painter.line_segment(
+                [egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())],
+                Stroke::new(1.3_f32, AMBER.gamma_multiply(0.8)),
+            );
+            painter.text(
+                egui::pos2(x, plot.top() + 3.0),
+                Align2::CENTER_TOP,
+                format!("AHORA · {center:.2} s"),
+                FontId::new(9.0, egui::FontFamily::Monospace),
+                AMBER,
+            );
+        }
     }
 
     let mut out_pts = Vec::new();
@@ -628,10 +699,7 @@ pub fn draw_large_scope(
                 }
 
                 let lines = [
-                    (
-                        format!("t = {:.3} s", trace.t[idx]),
-                        TEXT_SOFT,
-                    ),
+                    (format!("t = {:.3} s", trace.t[idx]), TEXT_SOFT),
                     (
                         format!(
                             "{} = {:.4} {}",
@@ -651,19 +719,13 @@ pub fn draw_large_scope(
                         AMBER,
                     ),
                     (
-                        format!(
-                            "u = {:.4} {}",
-                            trace.effort[idx],
-                            style.lab.input_unit()
-                        ),
+                        format!("u = {:.4} {}", trace.effort[idx], style.lab.input_unit()),
                         CORAL,
                     ),
                 ];
                 let galleys: Vec<_> = lines
                     .iter()
-                    .filter(|(_, color)| {
-                        *color != AMBER || style.show_reference
-                    })
+                    .filter(|(_, color)| *color != AMBER || style.show_reference)
                     .filter(|(_, color)| *color != CORAL || style.show_effort)
                     .map(|(text, color)| {
                         (
@@ -840,13 +902,6 @@ pub fn draw_phase_portrait(ui: &mut Ui, rect: Rect, trace: &Trace, lab: Lab) {
         egui::pos2(plot.right(), plot.bottom() + 3.0),
         Align2::RIGHT_TOP,
         lab.aux_name(),
-        FontId::new(8.6, egui::FontFamily::Monospace),
-        FAINT,
-    );
-    painter.text(
-        egui::pos2(plot.left() - 3.0, plot.top()),
-        Align2::RIGHT_TOP,
-        lab.output_name(),
         FontId::new(8.6, egui::FontFamily::Monospace),
         FAINT,
     );

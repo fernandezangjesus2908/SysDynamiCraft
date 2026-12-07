@@ -4,6 +4,45 @@ Todas las versiones relevantes de SysDynamiCraft se documentan aquí. El
 formato sigue, de forma pragmática, [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
+## [0.4.2] — 2026-12-06
+
+### Añadido
+
+- **Biblioteca dinámica en el diagrama de bloques**: se pueden añadir sumas,
+  ganancias, integradores, derivadores y bloques de registro pulsando la
+  biblioteca o arrastrándolos al lienzo. Cada bloque se coloca, se conecta por
+  sus puertos y se elimina con su botón `×`; los cables se recalculan solos.
+- **Viaje en el tiempo del osciloscopio**: con la simulación en pausa se elige
+  un instante del historial y queda exactamente en el centro de la gráfica como
+  presente, con el pasado a la izquierda y el futuro a la derecha. La marca
+  `AHORA` y la barra de revisión muestran el segundo seleccionado.
+- **Interfaz móvil propia** para ventanas estrechas y pantallas de teléfono:
+  navegación por paneles (Física, Control, Scope, Análisis, Bloques), una sola
+  columna en retrato y dos columnas para la física y los osciloscopios en
+  apaisado. Mantiene el tema, los colores y los controles compartidos.
+- La tarjeta del sistema en miniatura se dibuja como una caja compacta y
+  centrada, con la escena a escala en lugar de una franja estirada.
+
+### Cambiado
+
+- **Exportación Julia** reescrita con `ControlSystems.jl` y `Plots.jl`, siguiendo
+  el formato del laboratorio: tema claro azul/rojo/gris, informe de polos,
+  márgenes, sobreimpulso y asentamiento en consola, y panel de escalón, lugar de
+  las raíces y Bode. Se adapta a la planta y al controlador reales de cada
+  laboratorio. La exportación CSV se mantiene sin cambios.
+- Los osciloscopios ganan altura en **Sistemas dinámicos** y en **Osciloscopio y
+  control**; la simulación y las gráficas dejan de aplastarse al redimensionar.
+- Los cables del diagrama son más gruesos, sólidos y ortogonales, con conexiones
+  limpias en los puertos. Se eliminó el signo `+` del comparador y se conserva
+  solo el `−` de la realimentación.
+- Los mini osciloscopios del diagrama tienen altura y proporción propias.
+
+### Corregido
+
+- Las secciones se comportan como microventanas flexibles: conservan tamaños
+  mínimos y desplazamiento vertical en lugar de comprimirse hasta desaparecer.
+- El menú de inicio pasa a una sola columna en pantallas estrechas.
+
 ## [0.4.1] — 2026-12-06
 
 ### Añadido

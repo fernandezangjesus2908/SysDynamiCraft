@@ -93,11 +93,13 @@ para la derivada y anti-windup condicional.
 
 ### `src/export.rs`
 
-Genera la traza CSV y un script Julia autocontenido. Ambos se escriben en
+Genera la traza CSV y un script de análisis Julia. Ambos se escriben en
 `./exports/` con un nombre que incluye el laboratorio y una marca temporal en
-segundos. El script Julia replica las matrices `A`, `B`, `C`, `D`, la excitación
-y el controlador, integra con RK4 y escribe su propio CSV. La escritura se hace
-fuera del bucle de dibujo: el panel devuelve una acción y `app` ejecuta la E/S.
+segundos. El script Julia usa `ControlSystems.jl` y `Plots.jl`: reconstruye la
+planta y el controlador del laboratorio, calcula polos, márgenes y `stepinfo`,
+imprime el informe en consola y abre un panel con escalón, lugar de las raíces y
+Bode. La escritura se hace fuera del bucle de dibujo: el panel devuelve una
+acción y `app` ejecuta la E/S.
 
 ### `src/analysis.rs` y `src/math.rs`
 

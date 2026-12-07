@@ -128,31 +128,6 @@ pub fn draw_fluid(
     )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::systems::rlc::RlcSystem;
-
-    #[test]
-    fn mini_renders_at_compact_height() {
-        let ctx = egui::Context::default();
-        crate::theme::install_fonts(&ctx);
-        crate::theme::apply_style(&ctx);
-        let rlc = RlcSystem::new();
-        let mut input = egui::RawInput::default();
-        input.screen_rect = Some(Rect::from_min_size(
-            egui::Pos2::ZERO,
-            Vec2::new(900.0, 300.0),
-        ));
-        let output = ctx.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                draw_rlc(ui, 104.0, &rlc, true, 0.5);
-            });
-        });
-        assert!(!output.shapes.is_empty());
-    }
-}
-
 fn panel(
     ui: &mut Ui,
     height: f32,
@@ -163,7 +138,11 @@ fn panel(
     body: impl FnOnce(&Painter, Rect),
 ) -> Response {
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+    let (row, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+    // La tarjeta también se mantiene compacta y centrada: no se estira como
+    // una franja de lado a lado en pantallas grandes.
+    let card_w = width.min(520.0).max(320.0);
+    let rect = Rect::from_center_size(row.center(), Vec2::new(card_w, height));
     paint_card(ui.painter(), rect, CARD, BORDER);
     let inner = rect.shrink(12.0);
     let color = lab_color(lab);
@@ -180,13 +159,15 @@ fn panel(
         semi(11.6),
         TEXT,
     );
-    ui.painter().text(
-        egui::pos2(inner.left() + 188.0, inner.top() + 4.0),
-        Align2::LEFT_TOP,
-        lab.subtitle(),
-        FontId::new(8.6, egui::FontFamily::Monospace),
-        FAINT,
-    );
+    if inner.width() > 560.0 {
+        ui.painter().text(
+            egui::pos2(inner.left() + 188.0, inner.top() + 4.0),
+            Align2::LEFT_TOP,
+            lab.subtitle(),
+            FontId::new(8.6, egui::FontFamily::Monospace),
+            FAINT,
+        );
+    }
     let live_color = if playing { GREEN } else { MUTED };
     let alpha = if playing { 0.35 + 0.65 * pulse } else { 0.4 };
     ui.painter().circle_filled(
@@ -229,7 +210,77 @@ fn panel(
         Stroke::new(1.0_f32, BORDER),
         StrokeKind::Inside,
     );
-    body(&painter, body_rect.shrink(8.0));
+
+    // La escena se dibuja en un cuadro compacto y centrado. Antes ocupaba todo
+    // el ancho de la tarjeta y el circuito quedaba aplastado como una franja.
+    let viewport_h = (body_rect.height() - 8.0)
+        .clamp(24.0, 112.0)
+        .min(body_rect.height() - 4.0);
+    // La escena llena el ancho útil de la tarjeta manteniendo una proporción
+    // apaisada, para que el sistema se vea grande sin volver a ser una franja.
+    let viewport_w = (viewport_h * 5.0)
+        .min(body_rect.width() - 24.0)
+        .max((body_rect.width() - 24.0).min(200.0));
+    let viewport = Rect::from_center_size(
+        body_rect.center(),
+        Vec2::new(viewport_w.max(180.0), viewport_h),
+    );
+    if viewport.width() < 120.0 || viewport.height() < 32.0 {
+        return response;
+    }
+    painter.rect_filled(
+        viewport,
+        CornerRadius::same(7),
+        Color32::from_rgb(6, 10, 14),
+    );
+    painter.rect_stroke(
+        viewport,
+        CornerRadius::same(7),
+        Stroke::new(1.0_f32, BORDER_STRONG.gamma_multiply(0.75)),
+        StrokeKind::Inside,
+    );
+    // Retícula tenue y esquinas: el cuadro se lee como una microventana.
+    for k in 1..4 {
+        let f = k as f32 / 4.0;
+        painter.line_segment(
+            [
+                egui::pos2(viewport.left() + viewport.width() * f, viewport.top() + 5.0),
+                egui::pos2(
+                    viewport.left() + viewport.width() * f,
+                    viewport.bottom() - 5.0,
+                ),
+            ],
+            Stroke::new(1.0_f32, GRID.gamma_multiply(0.55)),
+        );
+    }
+    for k in 1..3 {
+        let f = k as f32 / 3.0;
+        painter.line_segment(
+            [
+                egui::pos2(
+                    viewport.left() + 5.0,
+                    viewport.top() + viewport.height() * f,
+                ),
+                egui::pos2(
+                    viewport.right() - 5.0,
+                    viewport.top() + viewport.height() * f,
+                ),
+            ],
+            Stroke::new(1.0_f32, GRID.gamma_multiply(0.55)),
+        );
+    }
+    let tick = Stroke::new(1.2_f32, color.gamma_multiply(0.65));
+    let tick_len = 6.0;
+    for (corner, dx, dy) in [
+        (viewport.left_top(), 1.0, 1.0),
+        (viewport.right_top(), -1.0, 1.0),
+        (viewport.left_bottom(), 1.0, -1.0),
+        (viewport.right_bottom(), -1.0, -1.0),
+    ] {
+        painter.line_segment([corner, corner + Vec2::new(dx * tick_len, 0.0)], tick);
+        painter.line_segment([corner, corner + Vec2::new(0.0, dy * tick_len)], tick);
+    }
+    body(&painter, viewport.shrink(7.0));
     response
 }
 
@@ -418,10 +469,11 @@ fn scene_mas(painter: &Painter, rect: Rect, system: &MasSystem) {
     let floor = rect.bottom() - 10.0;
     let wall_x = rect.left() + 12.0;
     let n = system.count().max(1);
-    let mass_w = 42.0_f32;
-    let gap = 88.0_f32;
-    let first_gap = 82.0_f32;
-    let rest_first = rect.left() + 46.0 + first_gap;
+    let scale = (rect.width() / 430.0).clamp(0.52, 1.05);
+    let mass_w = 42.0_f32 * scale;
+    let gap = 88.0_f32 * scale;
+    let first_gap = 82.0_f32 * scale;
+    let rest_first = rect.left() + 46.0 * scale + first_gap;
     let center_y = floor - 25.0;
 
     painter.rect_filled(
@@ -454,7 +506,7 @@ fn scene_mas(painter: &Painter, rect: Rect, system: &MasSystem) {
     let mut previous_right = wall_x;
     for k in 0..n {
         let d = disp.get(k).copied().unwrap_or(0.0);
-        let shift = (d * scale as f64).clamp(-24.0, 24.0) as f32;
+        let shift = (d * scale).clamp(-24.0, 24.0) as f32;
         let left = rest_first + k as f32 * (mass_w + gap) + shift;
         let body = Rect::from_min_size(egui::pos2(left, center_y - 17.0), Vec2::new(mass_w, 34.0));
         spring(painter, previous_right, body.left(), center_y);
@@ -744,5 +796,32 @@ fn lab_color(lab: Lab) -> Color32 {
         Lab::Motor => CYAN,
         Lab::Pneumatic => VIOLET,
         Lab::Hydraulic => CORAL,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::systems::rlc::RlcSystem;
+
+    #[test]
+    fn mini_renders_at_compact_height() {
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::apply_style(&ctx);
+        let rlc = RlcSystem::new();
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(900.0, 300.0),
+            )),
+            ..Default::default()
+        };
+        let output = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                draw_rlc(ui, 104.0, &rlc, true, 0.5);
+            });
+        });
+        assert!(!output.shapes.is_empty());
     }
 }

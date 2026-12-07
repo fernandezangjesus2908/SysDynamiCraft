@@ -309,9 +309,11 @@ pub fn draw_rlc(ui: &mut Ui, rect: Rect, system: &RlcSystem, analysis: &Analysis
         AMBER,
         &painter,
     );
+    // A la derecha de la fuente: debajo chocaba con la telemetría inferior y
+    // encima se cruzaba con el signo de polaridad y el bus superior.
     painter.text(
-        source_center + Vec2::new(0.0, 31.0),
-        Align2::CENTER_TOP,
+        source_center + Vec2::new(28.0, 0.0),
+        Align2::LEFT_CENTER,
         format!("v_s = {} V", fmt_num(system.drive.value(system.sim.time))),
         FontId::new(9.0, egui::FontFamily::Monospace),
         AMBER,
@@ -1407,11 +1409,7 @@ pub fn draw_motor(ui: &mut Ui, rect: Rect, system: &MotorSystem, analysis: &Anal
             format!("i_a = {} A", fmt_num(system.current())),
             CYAN,
         ),
-        (
-            "PAR",
-            format!("τ = {} N·m", fmt_num(torque)),
-            AMBER,
-        ),
+        ("PAR", format!("τ = {} N·m", fmt_num(torque)), AMBER),
     ];
     if loaded {
         items.push((
@@ -1830,11 +1828,7 @@ pub fn draw_fluid(ui: &mut Ui, rect: Rect, system: &FluidSystem, analysis: &Anal
         &painter,
         inner,
         &[
-            (
-                "SALIDA",
-                format!("p_c = {} bar", fmt_num(p_out)),
-                color,
-            ),
+            ("SALIDA", format!("p_c = {} bar", fmt_num(p_out)), color),
             (
                 "CAUDAL",
                 format!("q = {} L/min", fmt_num(system.flow())),
