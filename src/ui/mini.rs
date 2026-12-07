@@ -15,6 +15,7 @@ use crate::math::fmt_num;
 use crate::systems::fluid::FluidSystem;
 use crate::systems::mas::MasSystem;
 use crate::systems::motor::MotorSystem;
+use crate::systems::pendulum::{PendulumMode, PendulumSystem};
 use crate::systems::rlc::RlcSystem;
 use crate::systems::Lab;
 use crate::theme::*;
@@ -796,6 +797,81 @@ fn lab_color(lab: Lab) -> Color32 {
         Lab::Motor => CYAN,
         Lab::Pneumatic => VIOLET,
         Lab::Hydraulic => CORAL,
+        Lab::Pendulum => GREEN,
+    }
+}
+
+pub fn draw_pendulum(
+    ui: &mut Ui,
+    height: f32,
+    system: &PendulumSystem,
+    playing: bool,
+    pulse: f32,
+) -> Response {
+    let readout = format!(
+        "{} = {} {}",
+        Lab::Pendulum.output_name(),
+        fmt_num(system.output()),
+        Lab::Pendulum.output_unit()
+    );
+    panel(
+        ui,
+        height,
+        Lab::Pendulum,
+        playing,
+        pulse,
+        &readout,
+        |painter, rect| {
+            scene_pendulum(painter, rect, system);
+        },
+    )
+}
+
+fn scene_pendulum(painter: &Painter, rect: Rect, system: &PendulumSystem) {
+    let cx = rect.center().x;
+    let theta = system.angle() as f32;
+    match system.mode {
+        PendulumMode::Simple => {
+            let pivot = egui::pos2(cx, rect.top() + 14.0);
+            let rod = rect.height() * 0.34;
+            painter.line_segment(
+                [
+                    egui::pos2(cx - 14.0, pivot.y),
+                    egui::pos2(cx + 14.0, pivot.y),
+                ],
+                Stroke::new(1.4_f32, GREEN.gamma_multiply(0.45)),
+            );
+            let bob = egui::pos2(pivot.x + rod * theta.sin(), pivot.y + rod * theta.cos());
+            painter.line_segment([pivot, bob], Stroke::new(1.8_f32, GREEN));
+            painter.circle_filled(bob, 6.0, GREEN);
+        }
+        PendulumMode::Inverted => {
+            let rail_y = rect.bottom() - 10.0;
+            painter.line_segment(
+                [
+                    egui::pos2(rect.left() + 4.0, rail_y),
+                    egui::pos2(rect.right() - 4.0, rail_y),
+                ],
+                Stroke::new(1.6_f32, BORDER_STRONG),
+            );
+            let px = (system.cart_position() / 3.0).clamp(-1.0, 1.0) as f32;
+            let cc = egui::pos2(cx + px * rect.width() * 0.25, rail_y - 10.0);
+            let cart = Rect::from_center_size(cc, Vec2::new(30.0, 16.0));
+            painter.rect_filled(cart, CornerRadius::same(3), GREEN.gamma_multiply(0.2));
+            painter.rect_stroke(
+                cart,
+                CornerRadius::same(3),
+                Stroke::new(1.4_f32, GREEN),
+                StrokeKind::Inside,
+            );
+            let rod = rect.height() * 0.4;
+            let bob = egui::pos2(cc.x + rod * theta.sin(), cc.y - rod * theta.cos());
+            painter.line_segment(
+                [egui::pos2(cc.x, cart.top()), bob],
+                Stroke::new(1.8_f32, AMBER),
+            );
+            painter.circle_filled(bob, 5.0, AMBER);
+        }
     }
 }
 

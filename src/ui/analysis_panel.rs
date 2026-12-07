@@ -285,6 +285,7 @@ fn tab_model(ui: &mut Ui, lab: Lab, analysis: &Analysis) {
             Lab::Motor => "i_a, ω_m, θ_m, ω_c, θ_c (armadura, rotor y carga).",
             Lab::Pneumatic => "pᵢ, qᵢ (presiones nodales y caudales de aire).",
             Lab::Hydraulic => "pᵢ, qᵢ (presiones nodales y caudales de aceite).",
+            Lab::Pendulum => "θ, ω (simple) o x, ẋ, θ, θ̇ (invertido).",
         };
         ui.label(RichText::new(names).size(9.2).color(MUTED));
     });

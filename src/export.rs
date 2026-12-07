@@ -65,6 +65,7 @@ fn slug(lab: Lab) -> &'static str {
         Lab::Motor => "motor_dc",
         Lab::Pneumatic => "neumatico",
         Lab::Hydraulic => "hidraulico",
+        Lab::Pendulum => "pendulo",
     }
 }
 
@@ -674,6 +675,11 @@ mod tests {
                     )
                     .model
                     .analysis
+                }
+                Lab::Pendulum => {
+                    crate::systems::pendulum::PendulumSystem::new()
+                        .model
+                        .analysis
                 }
             };
             let script = julia_script(

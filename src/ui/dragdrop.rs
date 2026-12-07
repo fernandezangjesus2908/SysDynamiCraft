@@ -28,6 +28,9 @@ impl DraggedComponent {
             Lab::Motor => Self::MotorFlywheel,
             Lab::Pneumatic => Self::PneumaticStage,
             Lab::Hydraulic => Self::HydraulicStage,
+            // El péndulo no tiene componentes arrastrables; este brazo es
+            // inalcanzable en la práctica (component_palette no se llama para él).
+            Lab::Pendulum => Self::RlcStage,
         }
     }
 
@@ -213,5 +216,6 @@ fn lab_color(lab: Lab) -> Color32 {
         Lab::Motor => CYAN,
         Lab::Pneumatic => VIOLET,
         Lab::Hydraulic => CORAL,
+        Lab::Pendulum => GREEN,
     }
 }

@@ -2256,6 +2256,7 @@ fn lab_color(lab: Lab) -> Color32 {
         Lab::Motor => CYAN,
         Lab::Pneumatic => VIOLET,
         Lab::Hydraulic => CORAL,
+        Lab::Pendulum => GREEN,
     }
 }
 

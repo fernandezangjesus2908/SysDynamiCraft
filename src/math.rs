@@ -723,6 +723,44 @@ where
     }
 }
 
+/// Un paso de Runge-Kutta de cuarto orden para un sistema no lineal arbitrario.
+///
+/// A diferencia de [`rk4_step`], no depende de un `StateSpace`: la derivada la
+/// proporciona el cierre `f(x, t)`. Se usa para el péndulo, cuyos `sin`/`cos`
+/// se sustituyen por su serie de Taylor truncada.
+pub fn rk4_step_fn<F>(x: &mut [f64], t: f64, h: f64, f: F)
+where
+    F: Fn(&[f64], f64) -> Vec<f64>,
+{
+    let n = x.len();
+    let k1 = f(x, t);
+
+    let mut x2 = vec![0.0; n];
+    for i in 0..n {
+        x2[i] = x[i] + 0.5 * h * k1[i];
+    }
+    let k2 = f(&x2, t + 0.5 * h);
+
+    let mut x3 = vec![0.0; n];
+    for i in 0..n {
+        x3[i] = x[i] + 0.5 * h * k2[i];
+    }
+    let k3 = f(&x3, t + 0.5 * h);
+
+    let mut x4 = vec![0.0; n];
+    for i in 0..n {
+        x4[i] = x[i] + h * k3[i];
+    }
+    let k4 = f(&x4, t + h);
+
+    for i in 0..n {
+        x[i] += h / 6.0 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]);
+        if !x[i].is_finite() {
+            x[i] = 0.0;
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Utilidades de formato y escalas
 // ---------------------------------------------------------------------------

@@ -241,7 +241,7 @@ un aviso; si la carpeta no se puede crear, muestra el error.
 funcionar el renderizador por software de Mesa.
 
 **La AppImage no arranca por FUSE.** Usa
-`./SysDynamiCraft-0.4.2-x86_64.AppImage --appimage-extract-and-run`.
+`./SysDynamiCraft-0.5.0-x86_64.AppImage --appimage-extract-and-run`.
 
 **Los valores de fluido no cambian.** Comprueba que el componente arrastrado
 pertenece al laboratorio activo; el aviso inferior indica el motivo.

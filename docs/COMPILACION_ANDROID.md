@@ -150,5 +150,6 @@ Se volvieron a añadir binarios del SDK/NDK al índice. Sacarlos con
 
 - Si cambia la versión del NDK, del SDK, de `cargo-apk` o de los targets,
   actualiza este archivo y anótalo en `BITACORA_IA.md`.
-- Pendientes heredados de v0.4.2: compilar el APK, probar la app en un
-  dispositivo Android 14 y documentar la ruta del artefacto.
+- APK de la v0.5.0 compilado en `target/debug/apk/SysDynamiCraft.apk` y copiado
+  a `dist/SysDynamiCraft-0.5.0.apk`; pendiente probarlo en un dispositivo
+  Android 14.

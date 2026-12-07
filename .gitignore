@@ -3,6 +3,7 @@
 /packaging/appimage/tools/
 /dist/*.AppImage
 /dist/*.exe
+/dist/*.apk
 /exports/
 
 # Android SDK/NDK local (binarios grandes, no versionar)

@@ -54,22 +54,23 @@ independientes de los mismos modelos.
 > Los binarios ya compilados no necesitan Rust, Julia ni un navegador.
 
 > [!NOTE]
-> **Versión actual:** `0.4.2` · **Última release publicada:** `v0.4.1` · **MSRV:** Rust `1.88`
+> **Versión actual:** `0.5.0` · **Última release publicada:** `v0.4.1` · **MSRV:** Rust `1.88`
 >
-> Los artefactos de la `0.4.2` se generan localmente en `dist/` y no se
-> versionan. La publicación formal se hará al crear el tag `v0.4.2`.
+> La `0.5.0` añade el laboratorio de péndulo y los idiomas finés, chino,
+> alemán y coreano. Los artefactos se generan localmente en `dist/` y no se
+> versionan; la publicación formal se hará al crear el tag `v0.5.0`.
 
 ## Descargas
 
 | Plataforma | Artefacto | Estado |
 |---|---|---|
-| **Linux x86_64** | `SysDynamiCraft-0.4.2-x86_64.AppImage` · 5.9 MB | Generado en `dist/` · release pendiente |
+| **Linux x86_64** | `SysDynamiCraft-0.5.0-x86_64.AppImage` · 6.4 MB | Generado en `dist/` · release pendiente |
 | **Linux · Flatpak local** | `packaging/flatpak/` | Build local · no publicado en Flathub |
-| **Windows x86_64** | `SysDynamiCraft-0.4.2-windows-x86_64.exe` · 7.2 MB | Generado en `dist/` · release pendiente |
-| **Android 6.0+** | `SysDynamiCraft.apk` (debug) · target API 34 | Compilado · release pendiente de firma |
+| **Windows x86_64** | `SysDynamiCraft-0.5.0-windows-x86_64.exe` · 7.9 MB | Generado en `dist/` · release pendiente |
+| **Android 6.0+** | `SysDynamiCraft-0.5.0.apk` (debug) · target API 34 | Compilado · release pendiente de firma |
 | **Código fuente** | `cargo run --release` | Disponible en este repositorio |
 
-La release pública más reciente es **v0.4.1**. Hasta que se publique la `v0.4.2`,
+La release pública más reciente es **v0.4.1**. Hasta que se publique la `v0.5.0`,
 los binarios nuevos viven en `dist/`; las instrucciones para regenerarlos están
 en [docs/COMPILACION.md](docs/COMPILACION.md). También puedes consultar las
 [releases publicadas](https://github.com/fernandezangjesus2908/SysDynamiCraft/releases).
@@ -77,14 +78,14 @@ en [docs/COMPILACION.md](docs/COMPILACION.md). También puedes consultar las
 ### Linux · AppImage
 
 ```bash
-chmod +x dist/SysDynamiCraft-0.4.2-x86_64.AppImage
-./dist/SysDynamiCraft-0.4.2-x86_64.AppImage
+chmod +x dist/SysDynamiCraft-0.5.0-x86_64.AppImage
+./dist/SysDynamiCraft-0.5.0-x86_64.AppImage
 ```
 
 Si el sistema no tiene FUSE:
 
 ```bash
-./dist/SysDynamiCraft-0.4.2-x86_64.AppImage --appimage-extract-and-run
+./dist/SysDynamiCraft-0.5.0-x86_64.AppImage --appimage-extract-and-run
 ```
 
 ### Linux · Flatpak local
@@ -112,7 +113,7 @@ está en [docs/INSTALACION_FLATPAK.md](docs/INSTALACION_FLATPAK.md).
 
 ### Windows · EXE
 
-Descarga o copia `SysDynamiCraft-0.4.2-windows-x86_64.exe` y ejecútalo. Es un
+Descarga o copia `SysDynamiCraft-0.5.0-windows-x86_64.exe` y ejecútalo. Es un
 binario único; no requiere instalar Rust ni Visual Studio.
 
 ### Android · APK
@@ -176,6 +177,112 @@ cargo run --release
 - **Flatpak local**: manifiesto para Linux con runtime `26.08`, permisos mínimos
   y diálogos de archivo vía portal.
 
+## Novedades de la 0.5.0 · Péndulo y Taylor
+
+> **Estado:** implementado en la `0.5.0`. Esta sección resume el alcance y las
+> fases del laboratorio de péndulo.
+
+El objetivo de la `0.5.0` es añadir un laboratorio de **péndulo simple e
+invertido** con dinámica no lineal, comparación con una linealización por serie
+de Taylor, control, osciloscopio y exportación.
+
+### Alcance
+
+- Un único laboratorio **Péndulo** con selector **Simple / Invertido**.
+- **Simple:** estados `[θ, ω]`.
+- **Invertido:** estados `[x, ẋ, θ, θ̇]`, con el carro sobre una guía.
+- **Planta no lineal:** integración RK4 con `sin`/`cos` reales.
+- **Comparación Taylor:** la misma planta truncando `sin`/`cos` con una serie de
+  Taylor de orden seleccionable. El osciloscopio muestra ambas respuestas.
+- **Selector de orden Taylor** discreto, sin slider: `1`, `3`, `5`, `7`
+  (etiquetado como “Taylor hasta θ^n”).
+- **Parámetros con slider:** masa, longitud, gravedad, amortiguamiento, masa del
+  carro y fricción del carro/pivote según el modo.
+- **Control:** PID o lead-lag sobre el ángulo. En el invertido se estabiliza
+  solo el ángulo; el carro puede desplazarse.
+- **Perturbaciones solo en este laboratorio:** ninguna, impulso, escalón o
+  seno, aplicadas a la fuerza del carro en el invertido, más un botón
+  **Perturbar**.
+- **Exportación CSV:** canales de ángulo, velocidad angular, posición del carro
+  y fuerza de control, con los nombres y unidades del laboratorio.
+- **Exportación Julia:** script propio con parámetros, orden de Taylor, EDO no
+  lineal, control, perturbación y gráficas de ángulo y carro.
+- **Idiomas nuevos:** finlandés (`fi`, `Suomi`), chino simplificado
+  (`zh-CN`, `中文`), alemán (`de`, `Deutsch`) y coreano de Corea del Sur
+  (`ko-KR`, `한국어`).
+- **Versión:** subir a `0.5.0` en `Cargo.toml`, `CHANGELOG.md`, README,
+  metainfo y documentación de Flatpak/Android.
+
+### Fases de implementación
+
+1. **Modelo y matemáticas**
+   - Crear `src/systems/pendulum.rs` con `PendulumMode { Simple, Inverted }`,
+     `PendulumSystem`, `TaylorOrder` y `Perturbation`.
+   - Implementar RK4 no lineal y la variante con Taylor truncado.
+   - Obtener el jacobiano de primer orden en el equilibrio para el análisis.
+   - Añadir pruebas de coeficientes de Taylor, matrices de linealización y
+     simulación a ángulo pequeño.
+
+2. **Integración en la aplicación**
+   - Añadir `Lab::Pendulum` y actualizar todos los `match` exhaustivos de
+     `src/app.rs`.
+   - Añadir campo, planta en sombra, refresco, reset, avance, tiempo, orden,
+     análisis, traza, control, entrada y clave de modelo.
+   - Incluir el laboratorio en el launcher, atajo de teclado `Num6`, paneles
+     móviles y chips de laboratorio.
+
+3. **Interfaz**
+   - `src/ui/animation.rs`: péndulo simple y carro-péndulo, con flecha de
+     perturbación.
+   - `src/ui/controls.rs`: selector de modo, orden de Taylor, sliders de
+     parámetros y controles de perturbación.
+   - `src/ui/analysis_panel.rs`: etiquetas y coeficientes de la linealización.
+   - `src/ui/block_diagram.rs`: lazo mínimo del péndulo.
+
+4. **Exportación**
+   - CSV mediante `Lab` y los canales de la traza.
+   - Rama Julia específica con EDO, Taylor, control y perturbación.
+   - Pruebas de CSV y Julia para el nuevo laboratorio.
+
+5. **Idiomas y fuentes**
+   - Ampliar `Lang` a 8 idiomas y la macro de traducción a 8 columnas.
+   - Traducir todas las claves y revisar textos hardcodeados.
+   - Añadir Noto Sans SC y Noto Sans KR (o un TTC CJK) con sus licencias OFL
+     y registrarlas como fallback de egui. Valorar `pyftsubset` para no
+     engordar el binario/APK.
+
+6. **Versión, documentación y pruebas**
+   - Subir a `0.5.0` y actualizar changelog, README, metainfo y guías.
+   - Ejecutar `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
+     `cargo test` y `cargo run -- --check`.
+   - Añadir pruebas de exportación y de completitud de los 8 idiomas.
+
+### Criterios de aceptación
+
+- [ ] Se puede elegir péndulo simple o invertido.
+- [ ] La respuesta no lineal y la de Taylor se comparan en el osciloscopio.
+- [ ] El orden de Taylor se cambia sin slider; los parámetros, con slider.
+- [ ] El control estabiliza el ángulo en ambos modos.
+- [ ] Las perturbaciones solo afectan a este laboratorio.
+- [ ] CSV y Julia incluyen parámetros, orden, control y perturbación.
+- [ ] La interfaz está disponible en español, inglés, portugués, japonés,
+      finlandés, chino simplificado, alemán y coreano.
+- [ ] Pasan formato, clippy, pruebas y `--check`.
+
+### Notas técnicas
+
+- Un Taylor de orden 3 o superior sigue siendo no lineal. El panel de análisis
+  solo puede mostrar polos/Bode de la **linealización de primer orden** en el
+  equilibrio; hay que etiquetarlo así.
+- `SimCore::integrate` es específico para sistemas LTI. El péndulo necesita una
+  ruta de integración no lineal o un cierre de derivadas genérico.
+- El control del invertido estabiliza el ángulo, no la posición del carro. Se
+  acepta que el carro derive en esta versión.
+- El exportador Julia actual asume función de transferencia lineal; el péndulo
+  requiere un generador de script propio.
+- Los diálogos de archivo de `rfd` ya usan el portal; bajo Flatpak no se impone
+  carpeta por defecto.
+
 ## Laboratorios
 
 | Laboratorio | Modelo | Orden base | Entrada / salida | Componente arrastrable |
@@ -185,6 +292,7 @@ cargo run --release
 | Motor DC | Armadura + inercia (+ volante flexible) | 2 (5 con volante) | `v_a(t)` / `ω(t)` | Volante flexible |
 | Sistema neumático | Línea de aire R–L–C con tobera–aleta y fuelle opcionales | 2 (5 con ambos) | `p_s(t)` / `p_c(t)` | Etapa, tobera–aleta o fuelle |
 | Sistema hidráulico | Válvula, columna de aceite y acumulador | 2 | `p_s(t)` / `p_c(t)` | Etapa hidráulica R–L–C |
+| Péndulo | Simple (θ, ω) e invertido (carro–péndulo), no lineal + Taylor | 2 (4 invertido) | `τ(t)` / `θ(t)` | — |
 
 Cada etapa adicional añade dos estados (o tres en el caso del volante del motor)
 y actualiza automáticamente la función de transferencia, los polos, el Bode, la

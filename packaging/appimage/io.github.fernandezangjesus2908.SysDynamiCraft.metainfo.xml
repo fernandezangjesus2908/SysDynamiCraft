@@ -37,6 +37,11 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.0" date="2026-12-07">
+      <description>
+        <p>Laboratorio de péndulo simple e invertido con linealización por serie de Taylor, perturbaciones e idiomas finés, chino, alemán y coreano.</p>
+      </description>
+    </release>
     <release version="0.4.2" date="2026-12-06">
       <description>
         <p>Biblioteca dinámica de bloques, viaje en el tiempo del osciloscopio, interfaz móvil y exportación Julia renovada.</p>

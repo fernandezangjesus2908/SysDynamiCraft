@@ -14,6 +14,7 @@ use crate::i18n::{self, Lang};
 use crate::systems::fluid::{FluidKind, FluidSystem};
 use crate::systems::mas::MasSystem;
 use crate::systems::motor::MotorSystem;
+use crate::systems::pendulum::PendulumSystem;
 use crate::systems::rlc::RlcSystem;
 use crate::systems::sensors::SensorConfig;
 use crate::systems::{Drive, Lab, Trace};
@@ -90,6 +91,7 @@ enum ShadowPlant {
     Motor(MotorSystem),
     Pneumatic(FluidSystem),
     Hydraulic(FluidSystem),
+    Pendulum(PendulumSystem),
 }
 
 impl ShadowPlant {
@@ -100,6 +102,7 @@ impl ShadowPlant {
             Self::Motor(system) => system.sim.control.mode = ControlMode::Off,
             Self::Pneumatic(system) => system.sim.control.mode = ControlMode::Off,
             Self::Hydraulic(system) => system.sim.control.mode = ControlMode::Off,
+            Self::Pendulum(system) => system.sim.control.mode = ControlMode::Off,
         }
     }
 
@@ -110,6 +113,7 @@ impl ShadowPlant {
             Self::Motor(system) => system.reset(),
             Self::Pneumatic(system) => system.reset(),
             Self::Hydraulic(system) => system.reset(),
+            Self::Pendulum(system) => system.reset(),
         }
     }
 
@@ -120,6 +124,7 @@ impl ShadowPlant {
             Self::Motor(system) => system.advance(h),
             Self::Pneumatic(system) => system.advance(h),
             Self::Hydraulic(system) => system.advance(h),
+            Self::Pendulum(system) => system.advance(h),
         }
     }
 
@@ -133,6 +138,7 @@ impl ShadowPlant {
             Self::Motor(system) => system.sim.time = time,
             Self::Pneumatic(system) => system.sim.time = time,
             Self::Hydraulic(system) => system.sim.time = time,
+            Self::Pendulum(system) => system.sim.time = time,
         }
     }
 
@@ -143,6 +149,7 @@ impl ShadowPlant {
             Self::Motor(system) => &system.sim.trace,
             Self::Pneumatic(system) => &system.sim.trace,
             Self::Hydraulic(system) => &system.sim.trace,
+            Self::Pendulum(system) => &system.sim.trace,
         }
     }
 
@@ -153,6 +160,7 @@ impl ShadowPlant {
             Self::Motor(system) => &system.model.analysis,
             Self::Pneumatic(system) => &system.model.analysis,
             Self::Hydraulic(system) => &system.model.analysis,
+            Self::Pendulum(system) => &system.model.analysis,
         }
     }
 }
@@ -164,6 +172,7 @@ pub struct SysDynamicsApp {
     motor: MotorSystem,
     pneumatic: FluidSystem,
     hydraulic: FluidSystem,
+    pendulum: PendulumSystem,
     launcher: bool,
     playing: bool,
     speed: f64,
@@ -199,6 +208,7 @@ impl SysDynamicsApp {
         let motor = MotorSystem::new();
         let pneumatic = FluidSystem::new(FluidKind::Pneumatic);
         let hydraulic = FluidSystem::new(FluidKind::Hydraulic);
+        let pendulum = PendulumSystem::new();
         let launcher = lab.is_none();
         let lab = lab.unwrap_or(Lab::Rlc);
         let order = match lab {
@@ -207,6 +217,7 @@ impl SysDynamicsApp {
             Lab::Motor => motor.order(),
             Lab::Pneumatic => pneumatic.order(),
             Lab::Hydraulic => hydraulic.order(),
+            Lab::Pendulum => pendulum.order(),
         };
         Self {
             lab,
@@ -215,6 +226,7 @@ impl SysDynamicsApp {
             motor,
             pneumatic,
             hydraulic,
+            pendulum,
             launcher,
             playing: true,
             speed: 1.0,
@@ -392,6 +404,7 @@ impl SysDynamicsApp {
                 (egui::Key::Num3, Lab::Motor),
                 (egui::Key::Num4, Lab::Pneumatic),
                 (egui::Key::Num5, Lab::Hydraulic),
+                (egui::Key::Num6, Lab::Pendulum),
             ]
             .iter()
             .find(|(key, _)| i.key_pressed(*key))
@@ -409,6 +422,7 @@ impl SysDynamicsApp {
             Lab::Motor => self.motor.sim.time,
             Lab::Pneumatic => self.pneumatic.sim.time,
             Lab::Hydraulic => self.hydraulic.sim.time,
+            Lab::Pendulum => self.pendulum.sim.time,
         }
     }
 
@@ -419,6 +433,7 @@ impl SysDynamicsApp {
             Lab::Motor => self.motor.order(),
             Lab::Pneumatic => self.pneumatic.order(),
             Lab::Hydraulic => self.hydraulic.order(),
+            Lab::Pendulum => self.pendulum.order(),
         }
     }
 
@@ -429,6 +444,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.model.analysis,
             Lab::Pneumatic => &self.pneumatic.model.analysis,
             Lab::Hydraulic => &self.hydraulic.model.analysis,
+            Lab::Pendulum => &self.pendulum.model.analysis,
         }
     }
 
@@ -439,6 +455,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.sim.trace,
             Lab::Pneumatic => &self.pneumatic.sim.trace,
             Lab::Hydraulic => &self.hydraulic.sim.trace,
+            Lab::Pendulum => &self.pendulum.sim.trace,
         }
     }
 
@@ -449,6 +466,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.sim.control,
             Lab::Pneumatic => &self.pneumatic.sim.control,
             Lab::Hydraulic => &self.hydraulic.sim.control,
+            Lab::Pendulum => &self.pendulum.sim.control,
         }
     }
 
@@ -459,6 +477,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.drive,
             Lab::Pneumatic => &self.pneumatic.drive,
             Lab::Hydraulic => &self.hydraulic.drive,
+            Lab::Pendulum => &self.pendulum.drive,
         }
     }
 
@@ -469,6 +488,7 @@ impl SysDynamicsApp {
             Lab::Motor => self.motor.model_key(ts),
             Lab::Pneumatic => self.pneumatic.model_key(ts),
             Lab::Hydraulic => self.hydraulic.model_key(ts),
+            Lab::Pendulum => self.pendulum.model_key(ts),
         }
     }
 
@@ -492,6 +512,7 @@ impl SysDynamicsApp {
             Lab::Motor => ShadowPlant::Motor(self.motor.clone()),
             Lab::Pneumatic => ShadowPlant::Pneumatic(self.pneumatic.clone()),
             Lab::Hydraulic => ShadowPlant::Hydraulic(self.hydraulic.clone()),
+            Lab::Pendulum => ShadowPlant::Pendulum(self.pendulum.clone()),
         };
         let time = self.active_time();
         let mut shadow = ScopeShadow {
@@ -527,6 +548,7 @@ impl SysDynamicsApp {
             Lab::Motor => self.motor.sim.control.mode = ControlMode::Pid,
             Lab::Pneumatic => self.pneumatic.sim.control.mode = ControlMode::Pid,
             Lab::Hydraulic => self.hydraulic.sim.control.mode = ControlMode::Pid,
+            Lab::Pendulum => self.pendulum.sim.control.mode = ControlMode::Pid,
         }
         self.reset_active();
         self.toast = Some((
@@ -559,6 +581,10 @@ impl SysDynamicsApp {
             Lab::Hydraulic => (
                 self.hydraulic.model.analysis.tf.clone(),
                 self.hydraulic.sim.control.clone(),
+            ),
+            Lab::Pendulum => (
+                self.pendulum.model.analysis.tf.clone(),
+                self.pendulum.sim.control.clone(),
             ),
         };
         let key = control.key(&plant, ts);
@@ -629,6 +655,7 @@ impl SysDynamicsApp {
             Lab::Motor => self.motor.refresh(ts, false),
             Lab::Pneumatic => self.pneumatic.refresh(ts, false),
             Lab::Hydraulic => self.hydraulic.refresh(ts, false),
+            Lab::Pendulum => self.pendulum.refresh(ts, false),
         }
     }
 
@@ -639,6 +666,7 @@ impl SysDynamicsApp {
             Lab::Motor => self.motor.reset(),
             Lab::Pneumatic => self.pneumatic.reset(),
             Lab::Hydraulic => self.hydraulic.reset(),
+            Lab::Pendulum => self.pendulum.reset(),
         }
         self.open_shadow = None;
         self.accumulator = 0.0;
@@ -739,6 +767,7 @@ impl SysDynamicsApp {
                 Lab::Motor => self.motor.advance(SIM_STEP),
                 Lab::Pneumatic => self.pneumatic.advance(SIM_STEP),
                 Lab::Hydraulic => self.hydraulic.advance(SIM_STEP),
+                Lab::Pendulum => self.pendulum.advance(SIM_STEP),
             }
         }
         if self.global_view == GlobalView::Scope {
@@ -754,7 +783,7 @@ impl SysDynamicsApp {
         if ctx.wants_keyboard_input() {
             return;
         }
-        let (space, reset, home, one, two, three, four, five) = ctx.input(|i| {
+        let (space, reset, home, one, two, three, four, five, six) = ctx.input(|i| {
             (
                 i.key_pressed(egui::Key::Space),
                 i.key_pressed(egui::Key::R),
@@ -764,6 +793,7 @@ impl SysDynamicsApp {
                 i.key_pressed(egui::Key::Num3),
                 i.key_pressed(egui::Key::Num4),
                 i.key_pressed(egui::Key::Num5),
+                i.key_pressed(egui::Key::Num6),
             )
         });
         if space {
@@ -794,6 +824,9 @@ impl SysDynamicsApp {
         }
         if five {
             self.switch_lab(Lab::Hydraulic);
+        }
+        if six {
+            self.switch_lab(Lab::Pendulum);
         }
     }
 
@@ -891,6 +924,7 @@ impl SysDynamicsApp {
                             (Lab::Motor, "3"),
                             (Lab::Pneumatic, "4"),
                             (Lab::Hydraulic, "5"),
+                            (Lab::Pendulum, "6"),
                         ] {
                             if lab_tab(ui, lab, self.lab, key).clicked() {
                                 requested_lab = Some(lab);
@@ -1055,6 +1089,7 @@ impl SysDynamicsApp {
                             &mut self.motor,
                             &mut self.pneumatic,
                             &mut self.hydraulic,
+                            &mut self.pendulum,
                             !mirror,
                         );
                         new_order = self.active_order();
@@ -1088,12 +1123,14 @@ impl SysDynamicsApp {
         let motor_analysis = &self.motor.model.analysis;
         let pneumatic_analysis = &self.pneumatic.model.analysis;
         let hydraulic_analysis = &self.hydraulic.model.analysis;
+        let pendulum_analysis = &self.pendulum.model.analysis;
         let trace = match lab {
             Lab::Rlc => &self.rlc.sim.trace,
             Lab::Mas => &self.mas.sim.trace,
             Lab::Motor => &self.motor.sim.trace,
             Lab::Pneumatic => &self.pneumatic.sim.trace,
             Lab::Hydraulic => &self.hydraulic.sim.trace,
+            Lab::Pendulum => &self.pendulum.sim.trace,
         };
         let control = match lab {
             Lab::Rlc => &self.rlc.sim.control,
@@ -1101,6 +1138,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.sim.control,
             Lab::Pneumatic => &self.pneumatic.sim.control,
             Lab::Hydraulic => &self.hydraulic.sim.control,
+            Lab::Pendulum => &self.pendulum.sim.control,
         };
         let closed = self
             .control_cache
@@ -1163,6 +1201,15 @@ impl SysDynamicsApp {
                     closed,
                     trace,
                 ),
+                Lab::Pendulum => draw_analysis_panel(
+                    ui,
+                    lab,
+                    pendulum_analysis,
+                    analysis_view,
+                    control,
+                    closed,
+                    trace,
+                ),
             })
             .inner;
         if let Some(action) = action {
@@ -1188,6 +1235,7 @@ impl SysDynamicsApp {
         let motor = &self.motor;
         let pneumatic = &self.pneumatic;
         let hydraulic = &self.hydraulic;
+        let pendulum = &self.pendulum;
         let trace = self.active_trace();
         let mut window = self.time_window;
         let mut show_input_local = self.show_input;
@@ -1262,6 +1310,17 @@ impl SysDynamicsApp {
                             animation::draw_fluid(ui, rect, hydraulic, &hydraulic.model.analysis);
                         },
                     ),
+                    Lab::Pendulum => draw_animation_card(
+                        ui,
+                        anim_h,
+                        lab,
+                        &pendulum.model.analysis,
+                        playing,
+                        pulse,
+                        |ui, rect| {
+                            animation::draw_pendulum(ui, rect, pendulum);
+                        },
+                    ),
                 });
                 ui.add_space(gap);
                 draw_scope_card(
@@ -1311,6 +1370,7 @@ impl SysDynamicsApp {
         let motor = &self.motor;
         let pneumatic = &self.pneumatic;
         let hydraulic = &self.hydraulic;
+        let pendulum = &self.pendulum;
         let mut window = self.time_window;
         let mut show_input = self.show_input;
         let mut settings = self.scope_settings.clone();
@@ -1340,6 +1400,9 @@ impl SysDynamicsApp {
                     }
                     Lab::Hydraulic => {
                         mini::draw_fluid(ui, mini_h, hydraulic, playing, pulse);
+                    }
+                    Lab::Pendulum => {
+                        mini::draw_pendulum(ui, mini_h, pendulum, playing, pulse);
                     }
                 }
                 ui.add_space(8.0);
@@ -1378,6 +1441,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.model.analysis,
             Lab::Pneumatic => &self.pneumatic.model.analysis,
             Lab::Hydraulic => &self.hydraulic.model.analysis,
+            Lab::Pendulum => &self.pendulum.model.analysis,
         };
         let control = match lab {
             Lab::Rlc => &self.rlc.sim.control,
@@ -1385,6 +1449,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.sim.control,
             Lab::Pneumatic => &self.pneumatic.sim.control,
             Lab::Hydraulic => &self.hydraulic.sim.control,
+            Lab::Pendulum => &self.pendulum.sim.control,
         };
         let closed = self
             .control_cache
@@ -1397,6 +1462,7 @@ impl SysDynamicsApp {
             Lab::Motor => self.motor.drive.waveform,
             Lab::Pneumatic => self.pneumatic.drive.waveform,
             Lab::Hydraulic => self.hydraulic.drive.waveform,
+            Lab::Pendulum => self.pendulum.drive.waveform,
         };
         let trace = match lab {
             Lab::Rlc => &self.rlc.sim.trace,
@@ -1404,6 +1470,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.sim.trace,
             Lab::Pneumatic => &self.pneumatic.sim.trace,
             Lab::Hydraulic => &self.hydraulic.sim.trace,
+            Lab::Pendulum => &self.pendulum.sim.trace,
         };
         let sensor = &mut self.sensor;
 
@@ -1608,6 +1675,17 @@ impl SysDynamicsApp {
                     );
                 },
             ),
+            Lab::Pendulum => draw_animation_card(
+                ui,
+                height,
+                Lab::Pendulum,
+                &self.pendulum.model.analysis,
+                playing,
+                pulse,
+                |ui, rect| {
+                    animation::draw_pendulum(ui, rect, &self.pendulum);
+                },
+            ),
         };
     }
 
@@ -1713,6 +1791,7 @@ impl SysDynamicsApp {
                     &mut self.motor,
                     &mut self.pneumatic,
                     &mut self.hydraulic,
+                    &mut self.pendulum,
                     true,
                 );
             });
@@ -1778,6 +1857,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.model.analysis,
             Lab::Pneumatic => &self.pneumatic.model.analysis,
             Lab::Hydraulic => &self.hydraulic.model.analysis,
+            Lab::Pendulum => &self.pendulum.model.analysis,
         };
         let control = match lab {
             Lab::Rlc => &self.rlc.sim.control,
@@ -1785,6 +1865,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.sim.control,
             Lab::Pneumatic => &self.pneumatic.sim.control,
             Lab::Hydraulic => &self.hydraulic.sim.control,
+            Lab::Pendulum => &self.pendulum.sim.control,
         };
         let closed = self
             .control_cache
@@ -1797,6 +1878,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.sim.trace,
             Lab::Pneumatic => &self.pneumatic.sim.trace,
             Lab::Hydraulic => &self.hydraulic.sim.trace,
+            Lab::Pendulum => &self.pendulum.sim.trace,
         };
         egui::ScrollArea::vertical()
             .id_salt("mobile-analysis")
@@ -1815,6 +1897,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.model.analysis,
             Lab::Pneumatic => &self.pneumatic.model.analysis,
             Lab::Hydraulic => &self.hydraulic.model.analysis,
+            Lab::Pendulum => &self.pendulum.model.analysis,
         };
         let control = match lab {
             Lab::Rlc => &self.rlc.sim.control,
@@ -1822,6 +1905,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.sim.control,
             Lab::Pneumatic => &self.pneumatic.sim.control,
             Lab::Hydraulic => &self.hydraulic.sim.control,
+            Lab::Pendulum => &self.pendulum.sim.control,
         };
         let closed = self
             .control_cache
@@ -1834,6 +1918,7 @@ impl SysDynamicsApp {
             Lab::Motor => self.motor.drive.waveform,
             Lab::Pneumatic => self.pneumatic.drive.waveform,
             Lab::Hydraulic => self.hydraulic.drive.waveform,
+            Lab::Pendulum => self.pendulum.drive.waveform,
         };
         let trace = match lab {
             Lab::Rlc => &self.rlc.sim.trace,
@@ -1841,6 +1926,7 @@ impl SysDynamicsApp {
             Lab::Motor => &self.motor.sim.trace,
             Lab::Pneumatic => &self.pneumatic.sim.trace,
             Lab::Hydraulic => &self.hydraulic.sim.trace,
+            Lab::Pendulum => &self.pendulum.sim.trace,
         };
         block_diagram::draw_tab(
             ui,
@@ -2050,7 +2136,7 @@ fn launcher_card(ui: &mut Ui, lab: Lab, width: f32) -> egui::Response {
                 "ORDEN {}",
                 match lab {
                     Lab::Rlc | Lab::Mas | Lab::Motor => 2,
-                    Lab::Pneumatic | Lab::Hydraulic => 2,
+                    Lab::Pneumatic | Lab::Hydraulic | Lab::Pendulum => 2,
                 }
             ),
             color,
@@ -2212,6 +2298,22 @@ fn draw_lab_icon(painter: &egui::Painter, rect: Rect, lab: Lab, color: Color32) 
                 );
             }
         }
+        Lab::Pendulum => {
+            let pivot = egui::pos2(c.x, rect.top() + 4.0);
+            painter.line_segment(
+                [
+                    egui::pos2(rect.left() + 2.0, pivot.y),
+                    egui::pos2(rect.right() - 2.0, pivot.y),
+                ],
+                Stroke::new(1.4_f32, color.gamma_multiply(0.5)),
+            );
+            painter.line_segment(
+                [pivot, egui::pos2(pivot.x + 15.0, pivot.y + 22.0)],
+                Stroke::new(1.6_f32, color),
+            );
+            painter.circle_filled(egui::pos2(pivot.x + 15.0, pivot.y + 22.0), 4.5, color);
+            painter.circle_filled(pivot, 2.0, color.gamma_multiply(0.7));
+        }
     }
 }
 
@@ -2222,6 +2324,7 @@ fn lab_color(lab: Lab) -> Color32 {
         Lab::Motor => CYAN,
         Lab::Pneumatic => VIOLET,
         Lab::Hydraulic => CORAL,
+        Lab::Pendulum => GREEN,
     }
 }
 

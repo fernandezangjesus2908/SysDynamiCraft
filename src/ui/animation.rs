@@ -11,6 +11,7 @@ use eframe::egui::{
 use crate::analysis::Analysis;
 use crate::math::fmt_num;
 use crate::systems::fluid::{FluidKind, FluidSystem};
+use crate::systems::pendulum::{PendulumMode, PendulumSystem};
 use crate::systems::{mas::MasSystem, motor::MotorSystem, rlc::RlcSystem, Drive, Waveform};
 use crate::theme::*;
 
@@ -2087,4 +2088,76 @@ pub fn draw_drive_legend(painter: &egui::Painter, rect: Rect, drive: &Drive) {
         FontId::new(8.7, egui::FontFamily::Monospace),
         MUTED,
     );
+}
+
+/// Dibuja el péndulo simple (pivote + varilla + lenteja) o el carro–péndulo
+/// invertido (raíles + carro + varilla + lenteja), según el modo del sistema.
+pub fn draw_pendulum(ui: &mut Ui, rect: Rect, system: &PendulumSystem) {
+    canvas_background(ui.painter(), rect);
+    let inner = rect.shrink(14.0);
+    let cx = inner.center().x;
+    let theta = system.angle() as f32;
+    let rod = (inner.height() * 0.34).clamp(40.0, 160.0);
+
+    match system.mode {
+        PendulumMode::Simple => {
+            let pivot = egui::pos2(cx, inner.top() + 18.0);
+            ground_symbol(ui.painter(), pivot, GREEN);
+            let bob = egui::pos2(pivot.x + rod * theta.sin(), pivot.y + rod * theta.cos());
+            wire(ui.painter(), pivot, bob, GREEN);
+            ui.painter()
+                .circle_filled(bob, 11.0, GREEN.gamma_multiply(0.25));
+            ui.painter()
+                .circle_stroke(bob, 11.0, Stroke::new(2.0_f32, GREEN));
+        }
+        PendulumMode::Inverted => {
+            // Raíles en la base.
+            let rail_y = inner.bottom() - 22.0;
+            let rails = egui::pos2(inner.left() + 6.0, rail_y);
+            ui.painter().line_segment(
+                [rails, egui::pos2(inner.right() - 6.0, rail_y)],
+                Stroke::new(2.0_f32, BORDER_STRONG),
+            );
+            // Carro (posición x mapeada al lienzo, recortada).
+            let span = inner.width() * 0.6;
+            let px = (system.cart_position() / 3.0).clamp(-1.0, 1.0) as f32;
+            let cart_center = egui::pos2(cx + px * span * 0.5, rail_y - 14.0);
+            let cart = Rect::from_center_size(cart_center, Vec2::new(52.0, 26.0));
+            ui.painter()
+                .rect_filled(cart, CornerRadius::same(5), GREEN.gamma_multiply(0.22));
+            ui.painter().rect_stroke(
+                cart,
+                CornerRadius::same(5),
+                Stroke::new(1.6_f32, GREEN),
+                egui::StrokeKind::Inside,
+            );
+            for i in 0..2 {
+                let wx = cart.min.x + 8.0 + i as f32 * 36.0;
+                ui.painter()
+                    .circle_filled(egui::pos2(wx, rail_y - 3.0), 4.0, BORDER_STRONG);
+            }
+            // Varilla + lenteja desde la parte superior del carro.
+            let pivot = egui::pos2(cart_center.x, cart.top());
+            let bob = egui::pos2(pivot.x + rod * theta.sin(), pivot.y - rod * theta.cos());
+            wire(ui.painter(), pivot, bob, AMBER);
+            ui.painter()
+                .circle_filled(bob, 8.0, AMBER.gamma_multiply(0.25));
+            ui.painter()
+                .circle_stroke(bob, 8.0, Stroke::new(1.8_f32, AMBER));
+        }
+    }
+
+    let items: Vec<(&str, String, Color32)> = match system.mode {
+        PendulumMode::Simple => vec![
+            ("θ", format!("{:.3} rad", theta), GREEN),
+            ("ω", format!("{:.2} rad/s", system.omega()), AMBER),
+            ("θ Taylor", format!("{:.3} rad", system.aux()), CYAN),
+        ],
+        PendulumMode::Inverted => vec![
+            ("θ", format!("{:.3} rad", theta), GREEN),
+            ("x carro", format!("{:.2} m", system.cart_position()), AMBER),
+            ("θ Taylor", format!("{:.3} rad", system.aux()), CYAN),
+        ],
+    };
+    telemetry(ui.painter(), inner, &items);
 }

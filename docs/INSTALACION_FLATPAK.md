@@ -12,7 +12,7 @@ requisitos de historial y release estable.
 - **SDK:** `org.freedesktop.Sdk` `26.08`
 - **Extensión Rust:** `org.freedesktop.Sdk.Extension.rust-stable`
 - **Comando:** `sysdynamicraft`
-- **Versión:** `0.4.2`
+- **Versión:** `0.5.0`
 
 ## Requisitos
 

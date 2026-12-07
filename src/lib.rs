@@ -38,6 +38,7 @@ pub fn lab_from_cli(value: &str) -> Option<Lab> {
         "motor" | "dc" => Some(Lab::Motor),
         "neumatico" | "pneumatico" | "aire" => Some(Lab::Pneumatic),
         "hidraulico" | "hydraulic" | "aceite" => Some(Lab::Hydraulic),
+        "pendulo" | "pendulum" => Some(Lab::Pendulum),
         _ => None,
     }
 }

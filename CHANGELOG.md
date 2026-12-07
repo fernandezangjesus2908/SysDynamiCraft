@@ -4,6 +4,25 @@ Todas las versiones relevantes de SysDynamiCraft se documentan aquí. El
 formato sigue, de forma pragmática, [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
+## [0.5.0] — 2026-12-07
+
+### Añadido
+
+- **Laboratorio de péndulo (simple e invertido)**: dinámica no lineal integrada
+  con RK4, comparación con una linealización por serie de Taylor (orden
+  `1`/`3`/`5`/`7`), selector de modo, deslizadores de parámetros, perturbaciones
+  (impulso, escalón y seno) y control PID/adelanto–retraso sobre el ángulo. El
+  osciloscopio muestra la respuesta no lineal y la de Taylor.
+- **Exportación CSV** del péndulo (ángulo, velocidad y posición del carro) y
+  **exportación Julia** (por ahora sobre la linealización de primer orden).
+- **Idiomas nuevos**: finés, chino simplificado, alemán y coreano.
+- **Fuentes CJK** (Noto Sans SC/KR) para el chino y el coreano.
+
+### Nota
+
+- La exportación Julia del péndulo aún usa la función de transferencia
+  linealizada; queda pendiente un generador específico con ODE/Taylor.
+
 ## [0.4.2] — 2026-12-06
 
 ### Añadido

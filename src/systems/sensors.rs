@@ -174,6 +174,7 @@ impl SensorKind {
             }
             Lab::Motor => matches!(self, Self::Encoder | Self::Tachometer | Self::Hall),
             Lab::Pneumatic | Lab::Hydraulic => matches!(self, Self::Pressure | Self::Flow),
+            Lab::Pendulum => matches!(self, Self::Encoder | Self::Accelerometer),
         }
     }
 
@@ -235,6 +236,7 @@ impl SensorConfig {
             Lab::Mas => SensorKind::Lvdt,
             Lab::Motor => SensorKind::Encoder,
             Lab::Pneumatic | Lab::Hydraulic => SensorKind::Pressure,
+            Lab::Pendulum => SensorKind::Encoder,
         };
         Self::new(kind)
     }

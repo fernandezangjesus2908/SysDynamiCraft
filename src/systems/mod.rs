@@ -1,6 +1,7 @@
 pub mod fluid;
 pub mod mas;
 pub mod motor;
+pub mod pendulum;
 pub mod rlc;
 pub mod sensors;
 
@@ -22,15 +23,17 @@ pub enum Lab {
     Motor,
     Pneumatic,
     Hydraulic,
+    Pendulum,
 }
 
 impl Lab {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Rlc,
         Self::Mas,
         Self::Motor,
         Self::Pneumatic,
         Self::Hydraulic,
+        Self::Pendulum,
     ];
 
     pub fn title(self) -> &'static str {
@@ -40,6 +43,7 @@ impl Lab {
             Self::Motor => "Motor DC",
             Self::Pneumatic => "Sistema neumático",
             Self::Hydraulic => "Sistema hidráulico",
+            Self::Pendulum => "Péndulo",
         })
     }
 
@@ -50,6 +54,7 @@ impl Lab {
             Self::Motor => "Motor",
             Self::Pneumatic => "Neumático",
             Self::Hydraulic => "Hidráulico",
+            Self::Pendulum => "Péndulo",
         })
     }
 
@@ -60,6 +65,7 @@ impl Lab {
             Self::Motor => "Armadura + inercia",
             Self::Pneumatic => "Aire comprimido · R–L–C",
             Self::Hydraulic => "Aceite a presión · R–L–C",
+            Self::Pendulum => "Simple e invertido · Taylor",
         })
     }
 
@@ -80,6 +86,9 @@ impl Lab {
             Self::Hydraulic => {
                 "Circuito hidráulico con válvula, columna de aceite y acumulador. Un R–L–C fluido de segundo orden."
             }
+            Self::Pendulum => {
+                "Péndulo simple e invertido no lineales, linealizados con la serie de Taylor. Estabiliza el invertido y compara con la respuesta truncada."
+            }
         })
     }
 
@@ -89,6 +98,7 @@ impl Lab {
             Self::Mas => "F(t)",
             Self::Motor => "v_a(t)",
             Self::Pneumatic | Self::Hydraulic => "p_s(t)",
+            Self::Pendulum => "τ(t)",
         }
     }
 
@@ -98,6 +108,7 @@ impl Lab {
             Self::Mas => "x(t)",
             Self::Motor => "ω(t)",
             Self::Pneumatic | Self::Hydraulic => "p_c(t)",
+            Self::Pendulum => "θ(t)",
         }
     }
 
@@ -107,6 +118,7 @@ impl Lab {
             Self::Mas => "N",
             Self::Motor => "V",
             Self::Pneumatic | Self::Hydraulic => "bar",
+            Self::Pendulum => "N·m",
         }
     }
 
@@ -116,6 +128,7 @@ impl Lab {
             Self::Mas => "m",
             Self::Motor => "rad/s",
             Self::Pneumatic | Self::Hydraulic => "bar",
+            Self::Pendulum => "rad",
         }
     }
 
@@ -125,6 +138,7 @@ impl Lab {
             Self::Mas => "v(t)",
             Self::Motor => "i_a(t)",
             Self::Pneumatic | Self::Hydraulic => "q(t)",
+            Self::Pendulum => "θ_T(t)",
         }
     }
 
@@ -134,6 +148,7 @@ impl Lab {
             Self::Mas => "m/s",
             Self::Motor => "A",
             Self::Pneumatic | Self::Hydraulic => "L/min",
+            Self::Pendulum => "rad",
         }
     }
 }

@@ -79,13 +79,31 @@ pub fn install_fonts(ctx: &egui::Context) {
             "../assets/fonts/MPLUS1p-Regular.ttf"
         ))),
     );
+    // Fallbacks adicionales para chino simplificado y coreano (Noto Sans, OFL).
+    // Subconjuntos generados con pyftsubset para no inflar el binario.
+    fonts.font_data.insert(
+        "sysd_cjk_sc".to_owned(),
+        Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/NotoSansSC-Regular.otf"
+        ))),
+    );
+    fonts.font_data.insert(
+        "sysd_cjk_kr".to_owned(),
+        Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/NotoSansKR-Regular.otf"
+        ))),
+    );
     if let Some(family) = fonts.families.get_mut(&FontFamily::Proportional) {
         family.insert(0, "sysd_inter".to_owned());
         family.push("sysd_cjk".to_owned());
+        family.push("sysd_cjk_sc".to_owned());
+        family.push("sysd_cjk_kr".to_owned());
     }
     if let Some(family) = fonts.families.get_mut(&FontFamily::Monospace) {
         family.insert(0, "sysd_mono".to_owned());
         family.push("sysd_cjk".to_owned());
+        family.push("sysd_cjk_sc".to_owned());
+        family.push("sysd_cjk_kr".to_owned());
     }
     fonts.families.insert(
         semibold_family(),
@@ -93,6 +111,8 @@ pub fn install_fonts(ctx: &egui::Context) {
             "sysd_inter_semibold".to_owned(),
             "sysd_inter".to_owned(),
             "sysd_cjk".to_owned(),
+            "sysd_cjk_sc".to_owned(),
+            "sysd_cjk_kr".to_owned(),
         ],
     );
     ctx.set_fonts(fonts);

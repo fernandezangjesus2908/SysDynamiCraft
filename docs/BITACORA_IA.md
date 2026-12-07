@@ -5,6 +5,153 @@ reciente va arriba. Instrucciones para agentes: [`AGENTS.md`](../AGENTS.md).
 
 ---
 
+## 2026-12-07 · Artefactos de la 0.5.0 generados
+
+**Agente:** DeepSeek V4.1 Flash (OpenCode)
+**Estado:** completado (AppImage, EXE y APK de 0.5.0 generados y verificados); commit pendiente
+**Versión:** 0.5.0
+**Resumen:** Se generaron los tres artefactos de la 0.5.0: AppImage en el host,
+APK debug en el contenedor Android y EXE de Windows con `cargo-xwin`. Los tres
+se verificaron y quedaron en `dist/`, fuera de git.
+
+### Objetivo
+- Producir binarios de la 0.5.0 para Linux, Windows y Android.
+- Verificar versión, arquitectura y funcionamiento básico.
+- Dejar el repositorio listo para un commit ligero sin binarios.
+
+### Cambios
+- `README.md`: tabla de descargas y comandos actualizados a `0.5.0`; tamaño del
+  EXE (`7.9 MB`) y sección de novedades de la `0.5.0`.
+- `docs/INSTALACION_FLATPAK.md`, `docs/GUIA_USUARIO.md`,
+  `docs/COMPILACION.md` y `docs/COMPILACION_ANDROID.md`: referencias de versión
+  y nombres de artefactos actualizados a `0.5.0`.
+- Sin cambios de código adicionales; los binarios no se versionan.
+
+### Comandos y resultados
+- `bash packaging/appimage/build.sh` → `dist/SysDynamiCraft-0.5.0-x86_64.AppImage`
+  (6.4 MB). `--check` terminó con
+  `OK · simulación, TF, control y análisis coherentes`.
+  SHA-256: `09a12d92be9f04c926f528a25cc0ee7e75ae0e431d6c84038306953a33919324`.
+- Docker `sysdynamicraft-android`:
+  `source /opt/android-build/env.sh && cd /work && cargo apk build --lib`
+  → `target/debug/apk/SysDynamiCraft.apk`, copiado a
+  `dist/SysDynamiCraft-0.5.0.apk` (174 MB). `aapt2` confirma
+  `versionName='0.5.0'`, ABIs `arm64-v8a` + `armeabi-v7a`.
+  SHA-256: `bdaa98aca051d81d2fe14c209a63f4bc35a7ca3992684ad7594b5219527ab45a`.
+- `cargo xwin build --release --target x86_64-pc-windows-msvc` → EXE de 7.9 MB,
+  copiado a `dist/SysDynamiCraft-0.5.0-windows-x86_64.exe`; `file` lo reconoce
+  como `PE32+ x86-64` y `strings` confirma `SysDynamiCraft 0.5.0`.
+  SHA-256: `0cbf9eb492ad41ace33f5b619660b6a5b071a2277d46ff83fbada4359a0fc4f6`.
+- El target `x86_64-pc-windows-msvc` estaba obsoleto (rlibs de rustc 1.100.0
+  frente a 1.100.1). Se eliminó el directorio/manifiesto viejo y se reinstaló
+  con `rustup target add`.
+
+### Decisiones
+- El EXE se compiló localmente con `cargo-xwin` en vez de esperar a CI.
+- Los tres binarios se quedan en `dist/` porque el repositorio los ignora; no se
+  suben al remoto.
+- No se creó tag ni release `v0.5.0`; la release pública sigue siendo `v0.4.1`.
+
+### Pendiente / siguiente paso
+1. Commit y push ligero de código, fuentes, docs y bitácora.
+2. Generador Julia propio para el péndulo (ODE/Taylor); hoy exporta la TF
+   linealizada.
+3. Probar el APK en un dispositivo Android 14 y revisar CJK en pantalla.
+
+### Bloqueos
+- Ninguno.
+
+---
+
+## 2026-12-07 · v0.5.0: péndulo no lineal con Taylor, idiomas y fuentes CJK
+
+**Agente:** DeepSeek V4.1 Flash (OpenCode)
+**Estado:** completado (compila, tests y clippy en verde); pendiente script Julia propio y commit
+**Versión:** 0.5.0
+**Resumen:** Se implementó el laboratorio de péndulo (simple e invertido) con planta
+no lineal y comparación por serie de Taylor de orden 1/3/5/7, perturbaciones, control
+de ángulo, export CSV, cuatro idiomas nuevos (finés, chino, alemán, coreano) y fuentes
+CJK. Versión subida a 0.5.0.
+
+### Objetivo
+- Añadir el laboratorio `Péndulo` (simple e invertido) con linealización por Taylor.
+- Selector discreto del orden de Taylor (sin slider), parámetros con slider y perturbaciones.
+- Compatibilidad con exportación CSV/JL, control y scope del sistema.
+- Idiomas finés, chino simplificado, alemán y coreano.
+
+### Cambios
+- `src/systems/pendulum.rs`: nuevo módulo con `PendulumMode`, `TaylorOrder`, `Perturbation`
+  y `PendulumSystem` (estados `[θ,ω]` simple / `[x,ẋ,θ,θ̇]` invertido, RK4 no lineal,
+  réplica Taylor paralela, perturbación impulso/escalón/seno, 5 tests).
+- `src/math.rs`: `rk4_step_fn` para integración RK4 con cierre de derivadas genérico.
+- `src/systems/mod.rs`: `Lab::Pendulum` y métodos asociados (6 laboratorios).
+- `src/lib.rs`: alias CLI `pendulo`/`pendulum`.
+- `src/app.rs`: campo `pendulum`, `ShadowPlant::Pendulum`, atajos (Num6), icono y color.
+- `src/ui/controls.rs`, `animation.rs`, `mini.rs`: panel de péndulo, animación simple e
+  invertida, escena del osciloscopio.
+- `src/export.rs`, `sensors.rs`, `analysis_panel.rs`, `block_diagram.rs`, `dragdrop.rs`:
+  soporte de laboratorio.
+- `src/i18n.rs`: `Lang` a 8 idiomas, macro `translations_ext!` y tabla ext con ~100 claves.
+- `assets/fonts/`: `NotoSansSC-Regular.otf`, `NotoSansKR-Regular.otf` (+ licencias OFL);
+  `src/theme.rs` registra `sysd_cjk_sc`/`sysd_cjk_kr` como fallback.
+- `Cargo.toml`/`Cargo.lock`, `CHANGELOG.md`, metainfo y `README.md` a 0.5.0.
+
+### Comandos y resultados
+- `cargo check --all-targets` → compila sin errores.
+- `cargo test --lib` → 52 passed, 0 failed.
+- `cargo clippy --all-targets -- -D warnings` → sin avisos.
+- `cargo run -- --check` → `OK · simulación, TF, control y análisis coherentes`.
+- `cargo fmt` aplicado.
+
+### Decisiones
+- La planta se mantiene no lineal; Taylor se usa para análisis/control (linealización de
+  primer orden) y para una réplica paralela comparada en el scope (traza `aux`/θ_T).
+- Péndulo invertido: control solo de ángulo (el carro puede derivar), como se acordó.
+- Perturbaciones solo en este laboratorio; impulso como patada puntual de velocidad.
+
+### Pendiente / siguiente paso
+1. Generador Julia propio del péndulo (ODE/Taylor/control/perturbación); hoy exporta la TF linealizada.
+2. Hacer commit (no hay commit de la 0.5.0 todavía).
+3. Revisar visualmente las fuentes CJK y la UI móvil del péndulo.
+
+### Bloqueos
+- Ninguno.
+
+---
+
+## 2026-12-07 · Plan de la 0.5.0 documentado en README
+
+**Agente:** DeepSeek V4.1 Flash (OpenCode)
+**Estado:** completado (documentación); implementación no iniciada
+**Versión:** 0.4.2 (plan para 0.5.0)
+**Resumen:** Se trasladó al README el plan del laboratorio de péndulo simple e
+invertido con Taylor, control, exportación, perturbaciones y nuevos idiomas. No
+se modificó código ni se inició la versión 0.5.0.
+
+### Objetivo
+- Dejar las instrucciones de la 0.5.0 en el Markdown principal.
+
+### Cambios
+- `README.md`: nueva sección «Próxima versión 0.5.0 · Péndulo y Taylor» con
+  alcance, fases de implementación, criterios de aceptación y notas técnicas.
+
+### Comandos y resultados
+- `git diff --check` → sin errores.
+- `git diff --stat` → `README.md`, 106 líneas añadidas.
+- `git status --short` → `README.md` y `docs/BITACORA_IA.md` modificados;
+  `flathub.wiki/` sigue sin tocar.
+
+### Decisiones
+- No se implementó nada de la 0.5.0; solo se documentó el plan.
+- Se mantiene la versión 0.4.2 y el commit `d268be5` como base.
+
+### Pendiente / siguiente paso
+1. Implementar la 0.5.0 siguiendo la sección del README.
+2. Actualizar versión, changelog, metainfo, documentación y pruebas.
+
+### Bloqueos
+- Ninguno.
+
 ## 2026-12-07 · AppImage de v0.4.2 regenerado
 
 **Agente:** DeepSeek V4.1 Flash (OpenCode)

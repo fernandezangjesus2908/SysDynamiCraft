@@ -10,6 +10,7 @@ use crate::math::fmt_num;
 use crate::systems::fluid::{FluidKind, FluidPreset, FluidSystem};
 use crate::systems::mas::{MasPreset, MasSystem};
 use crate::systems::motor::MotorSystem;
+use crate::systems::pendulum::{PendulumMode, PendulumSystem, Perturbation, TaylorOrder};
 use crate::systems::rlc::{RlcPreset, RlcSystem};
 use crate::systems::{Drive, Lab, Waveform};
 use crate::theme::*;
@@ -23,6 +24,7 @@ pub fn draw_controls(
     motor: &mut MotorSystem,
     pneumatic: &mut FluidSystem,
     hydraulic: &mut FluidSystem,
+    pendulum: &mut PendulumSystem,
     show_palette: bool,
 ) {
     match lab {
@@ -31,6 +33,7 @@ pub fn draw_controls(
         Lab::Motor => controls_motor(ui, motor, show_palette),
         Lab::Pneumatic => controls_fluid(ui, pneumatic, show_palette),
         Lab::Hydraulic => controls_fluid(ui, hydraulic, show_palette),
+        Lab::Pendulum => controls_pendulum(ui, pendulum, show_palette),
     }
 }
 
@@ -65,6 +68,7 @@ fn drive_editor(ui: &mut Ui, drive: &mut Drive, lab: Lab) {
     let unit = match lab {
         Lab::Mas => "N",
         Lab::Pneumatic | Lab::Hydraulic => "bar",
+        Lab::Pendulum => "N·m",
         _ => "V",
     };
     section_card(ui, "Excitación", None, |ui| {
@@ -96,6 +100,7 @@ fn drive_editor(ui: &mut Ui, drive: &mut Drive, lab: Lab) {
             Lab::Motor => 1.0..=30.0,
             Lab::Pneumatic => 0.5..=10.0,
             Lab::Hydraulic => 10.0..=250.0,
+            Lab::Pendulum => 0.0..=10.0,
         };
         param_slider(
             ui,
@@ -1403,4 +1408,212 @@ fn set_frame_fill(ui: &mut Ui, fill: Color32) {
     ui.painter()
         .rect_filled(ui.max_rect(), CornerRadius::same(8), fill);
     let _ = StrokeKind::Inside;
+}
+
+fn controls_pendulum(ui: &mut Ui, system: &mut PendulumSystem, show_palette: bool) {
+    let _ = show_palette;
+    section_card(
+        ui,
+        "Estructura",
+        Some(&format!("ORDEN {}", system.order())),
+        |ui| {
+            ui.label(RichText::new("Modo").size(10.0).color(MUTED));
+            ui.horizontal_wrapped(|ui| {
+                for mode in PendulumMode::ALL {
+                    let selected = system.mode == mode;
+                    let b = Button::new(RichText::new(mode.label()).size(9.6).color(if selected {
+                        BG_DEEP
+                    } else {
+                        MUTED
+                    }))
+                    .fill(if selected { GREEN } else { CARD_ALT })
+                    .stroke(Stroke::new(1.0_f32, if selected { GREEN } else { BORDER }))
+                    .corner_radius(6)
+                    .min_size(Vec2::new(0.0, 23.0));
+                    if ui.add(b).clicked() {
+                        system.set_mode(mode);
+                    }
+                }
+            });
+
+            ui.add_space(5.0);
+            ui.label(RichText::new("Serie de Taylor").size(10.0).color(MUTED));
+            egui::ComboBox::from_id_salt("taylor-order")
+                .selected_text(
+                    RichText::new(system.taylor_order.label())
+                        .size(9.6)
+                        .color(ACCENT),
+                )
+                .show_ui(ui, |ui| {
+                    for order in TaylorOrder::ALL {
+                        ui.selectable_value(&mut system.taylor_order, order, order.label());
+                    }
+                });
+
+            ui.add_space(5.0);
+            ui.label(RichText::new("Perturbación").size(10.0).color(MUTED));
+            ui.horizontal_wrapped(|ui| {
+                for p in Perturbation::ALL {
+                    let selected = system.perturbation == p;
+                    let b = Button::new(RichText::new(p.label()).size(9.4).color(if selected {
+                        BG_DEEP
+                    } else {
+                        MUTED
+                    }))
+                    .fill(if selected { AMBER } else { CARD_ALT })
+                    .stroke(Stroke::new(1.0_f32, if selected { AMBER } else { BORDER }))
+                    .corner_radius(6)
+                    .min_size(Vec2::new(0.0, 22.0));
+                    if ui.add(b).clicked() {
+                        system.set_perturbation(p);
+                    }
+                }
+            });
+            if system.perturbation != Perturbation::None {
+                param_slider(
+                    ui,
+                    "Amplitud de la perturbación",
+                    "d",
+                    &mut system.perturbation_amplitude,
+                    0.1..=10.0,
+                    "",
+                    false,
+                );
+                if system.perturbation == Perturbation::Sine {
+                    param_slider(
+                        ui,
+                        "Frecuencia de la perturbación",
+                        "f_d",
+                        &mut system.perturbation_frequency,
+                        0.05..=8.0,
+                        "Hz",
+                        true,
+                    );
+                }
+                if system.perturbation == Perturbation::Impulse {
+                    if ui
+                        .add_sized(
+                            [ui.available_width(), 26.0],
+                            Button::new(
+                                RichText::new("⚡ Perturbar")
+                                    .font(semi(10.0))
+                                    .color(BG_DEEP),
+                            )
+                            .fill(AMBER)
+                            .corner_radius(6),
+                        )
+                        .clicked()
+                    {
+                        system.trigger_perturbation();
+                    }
+                }
+            }
+        },
+    );
+
+    drive_editor(ui, &mut system.drive, Lab::Pendulum);
+
+    match system.mode {
+        PendulumMode::Simple => {
+            section_card(ui, "Parámetros del péndulo", None, |ui| {
+                param_slider(ui, "Masa", "m", &mut system.mass, 0.1..=8.0, "kg", false);
+                param_slider(
+                    ui,
+                    "Longitud",
+                    "L",
+                    &mut system.length,
+                    0.1..=3.0,
+                    "m",
+                    false,
+                );
+                param_slider(
+                    ui,
+                    "Gravedad",
+                    "g",
+                    &mut system.gravity,
+                    1.0..=20.0,
+                    "m/s²",
+                    false,
+                );
+                param_slider(
+                    ui,
+                    "Amortiguamiento",
+                    "b",
+                    &mut system.damping,
+                    0.0..=3.0,
+                    "N·m·s",
+                    false,
+                );
+            });
+        }
+        PendulumMode::Inverted => {
+            section_card(ui, "Parámetros del carro–péndulo", None, |ui| {
+                param_slider(
+                    ui,
+                    "Masa del carro",
+                    "M",
+                    &mut system.cart_mass,
+                    0.2..=8.0,
+                    "kg",
+                    false,
+                );
+                param_slider(
+                    ui,
+                    "Masa del péndulo",
+                    "m",
+                    &mut system.pole_mass,
+                    0.05..=2.0,
+                    "kg",
+                    false,
+                );
+                param_slider(
+                    ui,
+                    "Longitud del péndulo",
+                    "l",
+                    &mut system.pole_length,
+                    0.1..=1.5,
+                    "m",
+                    false,
+                );
+                param_slider(
+                    ui,
+                    "Fricción del carro",
+                    "b_x",
+                    &mut system.cart_friction,
+                    0.0..=3.0,
+                    "N·s/m",
+                    false,
+                );
+                param_slider(
+                    ui,
+                    "Fricción del pivote",
+                    "b_θ",
+                    &mut system.pole_friction,
+                    0.0..=1.0,
+                    "N·m·s",
+                    false,
+                );
+            });
+        }
+    }
+
+    control_editor(ui, &mut system.sim.control, GREEN);
+    ui.add_space(4.0);
+    if ui
+        .add_sized(
+            [ui.available_width(), 30.0],
+            Button::new(
+                RichText::new("↺ Reiniciar simulación")
+                    .size(11.0)
+                    .color(TEXT_SOFT),
+            )
+            .fill(CARD)
+            .stroke(Stroke::new(1.0_f32, BORDER_STRONG)),
+        )
+        .clicked()
+    {
+        system.reset();
+    }
+    ui.add_space(2.0);
+    ui.label(RichText::new(system.description()).size(9.0).color(FAINT));
 }

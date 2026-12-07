@@ -13,10 +13,23 @@ pub enum Lang {
     En,
     Pt,
     Ja,
+    Fi,
+    Zh,
+    De,
+    Ko,
 }
 
 impl Lang {
-    pub const ALL: [Self; 4] = [Self::Es, Self::En, Self::Pt, Self::Ja];
+    pub const ALL: [Self; 8] = [
+        Self::Es,
+        Self::En,
+        Self::Pt,
+        Self::Ja,
+        Self::Fi,
+        Self::Zh,
+        Self::De,
+        Self::Ko,
+    ];
 
     pub fn code(self) -> &'static str {
         match self {
@@ -24,6 +37,10 @@ impl Lang {
             Self::En => "EN",
             Self::Pt => "PT",
             Self::Ja => "JA",
+            Self::Fi => "FI",
+            Self::Zh => "ZH",
+            Self::De => "DE",
+            Self::Ko => "KO",
         }
     }
 
@@ -33,6 +50,10 @@ impl Lang {
             Self::En => "English",
             Self::Pt => "Português",
             Self::Ja => "日本語",
+            Self::Fi => "Suomi",
+            Self::Zh => "中文",
+            Self::De => "Deutsch",
+            Self::Ko => "한국어",
         }
     }
 
@@ -42,6 +63,10 @@ impl Lang {
             Self::En => 1,
             Self::Pt => 2,
             Self::Ja => 3,
+            Self::Fi => 4,
+            Self::Zh => 5,
+            Self::De => 6,
+            Self::Ko => 7,
         }
     }
 
@@ -50,6 +75,10 @@ impl Lang {
             1 => Self::En,
             2 => Self::Pt,
             3 => Self::Ja,
+            4 => Self::Fi,
+            5 => Self::Zh,
+            6 => Self::De,
+            7 => Self::Ko,
             _ => Self::Es,
         }
     }
@@ -68,13 +97,17 @@ pub fn lang() -> Lang {
 macro_rules! translations {
     ($($es:expr => [$en:expr, $pt:expr, $ja:expr]),* $(,)?) => {
         /// Traduce una cadena de la interfaz. Si no hay traducción se devuelve
-        /// el texto original en español.
+        /// el texto original en español. Los idiomas añadidos después
+        /// (finés, chino, alemán y coreano) consultan la tabla extendida y
+        /// caen al inglés si falta la traducción.
         pub fn t(key: &str) -> &str {
             match lang() {
                 Lang::Es => key,
                 Lang::En => match key { $($es => $en,)* _ => key },
                 Lang::Pt => match key { $($es => $pt,)* _ => key },
                 Lang::Ja => match key { $($es => $ja,)* _ => key },
+                other => ext_translate(other, key)
+                    .unwrap_or_else(|| match key { $($es => $en,)* _ => key }),
             }
         }
     };
@@ -148,6 +181,33 @@ translations! {
         "Circuito hidráulico com válvula, coluna de óleo e acumulador. Um R–L–C fluido de segunda ordem.",
         "バルブ、油柱、アキュムレータをもつ油圧回路。2次の流体R–L–Cです。"
     ],
+    "Péndulo" => ["Pendulum", "Pêndulo", "振り子"],
+    "Simple e invertido · Taylor" => ["Simple and inverted · Taylor", "Simples e invertido · Taylor", "単振り子・倒立 · テイラー"],
+    "Péndulo simple e invertido no lineales, linealizados con la serie de Taylor. Estabiliza el invertido y compara con la respuesta truncada." => [
+        "Nonlinear simple and inverted pendulums, linearized with the Taylor series. Stabilize the inverted one and compare against the truncated response.",
+        "Pêndulos simples e invertido não lineares, linearizados com a série de Taylor. Estabilize o invertido e compare com a resposta truncada.",
+        "テイラー級数で線形化した非線形の単振り子と倒立振り子。倒立を安定化し、打ち切り応答と比較します。"
+    ],
+    "Péndulo simple" => ["Simple pendulum", "Pêndulo simples", "単振り子"],
+    "Péndulo invertido" => ["Inverted pendulum", "Pêndulo invertido", "倒立振り子"],
+    "Sin perturbación" => ["No disturbance", "Sem perturbação", "外乱なし"],
+    "Impulso" => ["Impulse", "Impulso", "インパルス"],
+    "Serie de Taylor" => ["Taylor series", "Série de Taylor", "テイラー級数"],
+    "Perturbación" => ["Disturbance", "Perturbação", "外乱"],
+    "Modo" => ["Mode", "Modo", "モード"],
+    "Gravedad" => ["Gravity", "Gravidade", "重力"],
+    "Longitud" => ["Length", "Comprimento", "長さ"],
+    "Parámetros del péndulo" => ["Pendulum parameters", "Parâmetros do pêndulo", "振り子のパラメータ"],
+    "Parámetros del carro–péndulo" => ["Cart–pole parameters", "Parâmetros do carro–pêndulo", "台車–振り子のパラメータ"],
+    "Masa del carro" => ["Cart mass", "Massa do carro", "台車質量"],
+    "Masa del péndulo" => ["Pendulum mass", "Massa do pêndulo", "振り子質量"],
+    "Longitud del péndulo" => ["Pendulum length", "Comprimento do pêndulo", "振り子長さ"],
+    "Fricción del carro" => ["Cart friction", "Atrito do carro", "台車摩擦"],
+    "Fricción del pivote" => ["Pivot friction", "Atrito do pivô", "支点摩擦"],
+    "Amplitud de la perturbación" => ["Disturbance amplitude", "Amplitude da perturbação", "外乱振幅"],
+    "Frecuencia de la perturbación" => ["Disturbance frequency", "Frequência da perturbação", "外乱周波数"],
+    "Perturbar" => ["Disturb", "Perturbar", "外乱を与える"],
+    "Taylor" => ["Taylor", "Taylor", "テイラー"],
 
     // Excitación -----------------------------------------------------------
     "Escalón" => ["Step", "Degrau", "ステップ"],
@@ -384,4 +444,167 @@ translations! {
         "y_m(t) · saída do sensor (pós-realimentação)",
         "y_m(t) · センサー出力 (フィードバック後)"
     ],
+}
+
+// ---------------------------------------------------------------------------
+// Idiomas añadidos en la 0.5.0: finés, chino, alemán y coreano.
+//
+// Se mantienen en una tabla aparte para no reescribir las ~200 entradas
+// originales. Las claves sin traducción caen al inglés (y de ahí al español).
+// ---------------------------------------------------------------------------
+
+macro_rules! translations_ext {
+    ($($es:expr => [$fi:expr, $zh:expr, $de:expr, $ko:expr]),* $(,)?) => {
+        fn ext_translate(lang: Lang, key: &str) -> Option<&'static str> {
+            match lang {
+                Lang::Fi => match key { $($es => Some($fi),)* _ => None },
+                Lang::Zh => match key { $($es => Some($zh),)* _ => None },
+                Lang::De => match key { $($es => Some($de),)* _ => None },
+                Lang::Ko => match key { $($es => Some($ko),)* _ => None },
+                _ => None,
+            }
+        }
+    };
+}
+
+translations_ext! {
+    // Navegación y cabecera ------------------------------------------------
+    "Sistemas dinámicos" => ["Dynaamiset järjestelmät", "动态系统", "Dynamische Systeme", "동적 시스템"],
+    "Osciloscopio y control" => ["Oskilloskooppi ja säätö", "示波器与控制", "Oszilloskop und Regelung", "오실로스코프 및 제어"],
+    "Diagrama de bloques" => ["Lohkokaavio", "方块图", "Blockdiagramm", "블록 선도"],
+    "VISTA" => ["NÄKYMÄ", "视图", "ANSICHT", "보기"],
+    "IDIOMA" => ["KIELI", "语言", "SPRACHE", "언어"],
+    "LABORATORIO" => ["LABORATORIO", "实验室", "LABOR", "실험실"],
+    "EN VIVO" => ["LIVE", "实时", "LIVE", "라이브"],
+    "EN PAUSA" => ["TAUKO", "已暂停", "PAUSE", "일시정지"],
+    "PAUSA" => ["TAUKO", "暂停", "PAUSE", "일시정지"],
+    "VEL." => ["NOP.", "速度", "GESCHW.", "속도"],
+    "Sistema activo" => ["Aktiivinen järjestelmä", "活动系统", "Aktives System", "활성 시스템"],
+    "Sistema activo · espejo" => ["Aktiivinen järjestelmä · peili", "活动系统 · 镜像", "Aktives System · Spiegel", "활성 시스템 · 미러"],
+    "● ESTABLE" => ["● VAKAA", "● 稳定", "● STABIL", "● 안정"],
+    "● MARGINAL" => ["● MARGINAALINEN", "● 临界", "● GRENZSTABIL", "● 임계"],
+    "● INESTABLE" => ["● EPAVAKAA", "● 不稳定", "● INSTABIL", "● 불안정"],
+    "Volver al menú de inicio (H)" => ["Takaisin aloitusvalikkoon (H)", "返回主菜单 (H)", "Zurück zum Startmenü (H)", "시작 메뉴로 돌아가기 (H)"],
+    "LABORATORIO INTERACTIVO DE SISTEMAS DINÁMICOS" => [
+        "VUOROVAIKUTTEINEN DYNAMIIKAN LABORATORIO",
+        "交互式动态系统实验室",
+        "INTERAKTIVES LABOR FÜR DYNAMISCHE SYSTEME",
+        "대화형 동적 시스템 실험실"
+    ],
+    "LABORATORIO DE SISTEMAS DINÁMICOS" => [
+        "DYNAMIIKAN LABORATORIO",
+        "动态系统实验室",
+        "LABOR FÜR DYNAMISCHE SYSTEME",
+        "동적 시스템 실험실"
+    ],
+
+    // Laboratorios ---------------------------------------------------------
+    "Circuito RLC" => ["RLC-piiri", "RLC 电路", "RLC-Schaltung", "RLC 회로"],
+    "Masa–resorte" => ["Massa–jousi", "质量–弹簧", "Masse–Feder", "질량–스프링"],
+    "Motor DC" => ["DC-moottori", "直流电机", "Gleichstrommotor", "DC 모터"],
+    "Sistema neumático" => ["Pneumaattinen järjestelmä", "气动系统", "Pneumatisches System", "공압 시스템"],
+    "Sistema hidráulico" => ["Hydraulinen järjestelmä", "液压系统", "Hydraulisches System", "유압 시스템"],
+    "Péndulo" => ["Heiluri", "摆", "Pendel", "진자"],
+    "Péndulo simple" => ["Yksinkertainen heiluri", "单摆", "Einfaches Pendel", "단진자"],
+    "Péndulo invertido" => ["Käänteisheiluri", "倒立摆", "Invertiertes Pendel", "도립 진자"],
+    "M.A.S." => ["H.V.L.", "简谐运动", "S.H.M.", "단진동"],
+    "Neumático" => ["Pneumaattinen", "气动", "Pneumatisch", "공압"],
+    "Hidráulico" => ["Hydraulinen", "液压", "Hydraulisch", "유압"],
+    "Simple e invertido · Taylor" => ["Yksinkertainen ja käänteinen · Taylor", "单摆与倒立 · 泰勒", "Einfach und invertiert · Taylor", "단진자·도립 · 테일러"],
+    "Red escalera R–L–C" => ["R–L–C-tikapuukytkentä", "R–L–C 梯形网络", "R–L–C-Leiternetzwerk", "R–L–C 래더 회로"],
+    "Cadena mecánica acoplada" => ["Kytketty mekaaninen ketju", "耦合机械链", "Gekoppelte mechanische Kette", "결합 기계계"],
+    "Armadura + inercia" => ["Ankkuri + inertia", "电枢 + 惯性", "Anker + Trägheit", "전기자 + 관성"],
+    "Aire comprimido · R–L–C" => ["Paineilma · R–L–C", "压缩空气 · R–L–C", "Druckluft · R–L–C", "압축공기 · R–L–C"],
+    "Aceite a presión · R–L–C" => ["Paineöljy · R–L–C", "压力油 · R–L–C", "Drucköl · R–L–C", "가압유 · R–L–C"],
+
+    // Excitación -----------------------------------------------------------
+    "Escalón" => ["Askel", "阶跃", "Sprung", "스텝"],
+    "Senoidal" => ["Sini", "正弦", "Sinus", "정현파"],
+    "Cuadrada" => ["Kanttiaalto", "方波", "Rechteck", "구형파"],
+    "Triangular" => ["Kolmioaalto", "三角波", "Dreieck", "삼각파"],
+
+    // Control --------------------------------------------------------------
+    "Lazo abierto" => ["Avoin silmukka", "开环", "Offener Regelkreis", "개루프"],
+    "Adelanto/Atraso" => ["Johto/Viive", "超前/滞后", "Vorhalt/Verzögerung", "진상/지상"],
+    "ABIERTO" => ["AVOIN", "开", "OFFEN", "개방"],
+    "Adelanto" => ["Johto", "超前", "Vorhalt", "진상"],
+    "Atraso" => ["Viive", "滞后", "Verzögerung", "지상"],
+
+    // Análisis -------------------------------------------------------------
+    "Análisis dinámico" => ["Dynaaminen analyysi", "动态分析", "Dynamische Analyse", "동적 해석"],
+    "Modelo" => ["Malli", "模型", "Modell", "모델"],
+    "Polos" => ["Navat", "极点", "Pole", "극점"],
+    "Estado" => ["Tila", "状态", "Zustand", "상태"],
+    "Discreto" => ["Diskreetti", "离散", "Diskret", "이산"],
+    "Ensayo" => ["Testi", "测试", "Test", "시험"],
+    "Control" => ["Säätö", "控制", "Regelung", "제어"],
+
+    // Parámetros y secciones ----------------------------------------------
+    "Excitación" => ["Heräte", "激励", "Anregung", "여기"],
+    "Regulación" => ["Säätö", "调节", "Regelung", "조절"],
+    "Estructura" => ["Rakenne", "结构", "Struktur", "구조"],
+    "Amplitud" => ["Amplitudi", "幅度", "Amplitude", "진폭"],
+    "Frecuencia" => ["Taajuus", "频率", "Frequenz", "주파수"],
+    "Masa" => ["Massa", "质量", "Masse", "질량"],
+    "Gravedad" => ["Painovoima", "重力", "Schwerkraft", "중력"],
+    "Longitud" => ["Pituus", "长度", "Länge", "길이"],
+    "Amortiguamiento" => ["Vaimennus", "阻尼", "Dämpfung", "감쇠"],
+    "Rigidez" => ["Jäykkyys", "刚度", "Steifigkeit", "강성"],
+    "Ganancia" => ["Vahvistus", "增益", "Verstärkung", "이득"],
+    "Serie de Taylor" => ["Taylorin sarja", "泰勒级数", "Taylor-Reihe", "테일러 급수"],
+    "Perturbación" => ["Häiriö", "扰动", "Störung", "외란"],
+    "Modo" => ["Tila", "模式", "Modus", "모드"],
+    "Sin perturbación" => ["Ei häiriötä", "无扰动", "Keine Störung", "외란 없음"],
+    "Impulso" => ["Impulssi", "冲激", "Impuls", "임펄스"],
+    "Parámetros del péndulo" => ["Heilurin parametrit", "摆的参数", "Pendelparameter", "진자 파라미터"],
+    "Parámetros del carro–péndulo" => ["Kärry–heilurin parametrit", "台车–摆的参数", "Wagen–Pendel-Parameter", "카트–진자 파라미터"],
+    "Masa del carro" => ["Kärryn massa", "台车质量", "Wagenmasse", "카트 질량"],
+    "Masa del péndulo" => ["Heilurin massa", "摆质量", "Pendelmasse", "진자 질량"],
+    "Longitud del péndulo" => ["Heilurin pituus", "摆长", "Pendellänge", "진자 길이"],
+    "Fricción del carro" => ["Kärryn kitka", "台车摩擦", "Wagenreibung", "카트 마찰"],
+    "Fricción del pivote" => ["Nivelen kitka", "支点摩擦", "Drehpunktreibung", "피벗 마찰"],
+    "Amplitud de la perturbación" => ["Häiriön amplitudi", "扰动幅度", "Störungsamplitude", "외란 진폭"],
+    "Frecuencia de la perturbación" => ["Häiriön taajuus", "扰动频率", "Störungsfrequenz", "외란 주파수"],
+    "Perturbar" => ["Häiritse", "施加扰动", "Stören", "외란 인가"],
+
+    // Comunes --------------------------------------------------------------
+    "Entrada" => ["Tulo", "输入", "Eingang", "입력"],
+    "Salida" => ["Lähtö", "输出", "Ausgang", "출력"],
+    "Referencia" => ["Ohjearvo", "参考", "Referenz", "기준값"],
+    "Sensor" => ["Anturi", "传感器", "Sensor", "센서"],
+    "Controlador" => ["Säädin", "控制器", "Regler", "제어기"],
+    "Planta" => ["Prosessi", "被控对象", "Regelstrecke", "플랜트"],
+    "Ganancia DC" => ["DC-vahvistus", "直流增益", "DC-Verstärkung", "DC 이득"],
+    "Estabilidad" => ["Stabiilius", "稳定性", "Stabilität", "안정성"],
+    "estable" => ["vakaa", "稳定", "stabil", "안정"],
+    "inestable" => ["epävakaa", "不稳定", "instabil", "불안정"],
+    "Lazo cerrado" => ["Suljettu silmukka", "闭环", "Geschlossener Regelkreis", "폐루프"],
+    "Monitor en vivo" => ["Reaaliaikanäyttö", "实时监视", "Live-Monitor", "라이브 모니터"],
+    "SIN CONTROL" => ["EI SÄÄTÖÄ", "无控制", "OHNE REGELUNG", "제어 없음"],
+    "Esfuerzo" => ["Ohjausponnistus", "控制量", "Stellgröße", "조작량"],
+    "Entrada / referencia" => ["Tulo / ohjearvo", "输入 / 参考", "Eingang / Referenz", "입력 / 기준값"],
+    "u de control" => ["säätö u", "控制 u", "Stellgröße u", "제어 입력 u"],
+    "Lazo de control" => ["Säätösilmukka", "控制回路", "Regelkreis", "제어 루프"],
+    "Activar PID" => ["Käynnistä PID", "启用 PID", "PID aktivieren", "PID 활성화"],
+    "Lado a lado" => ["Vierekkäin", "并排", "Nebeneinander", "나란히"],
+    "Apilado" => ["Pinottu", "堆叠", "Gestapelt", "겹쳐서"],
+    "DISTRIBUCIÓN" => ["ASETTELU", "布局", "ANORDNUNG", "배치"],
+    "VENTANA" => ["IKKUNA", "窗口", "FENSTER", "시간창"],
+
+    // Lanzador -------------------------------------------------------------
+    "Elige el tipo de sistema" => ["Valitse järjestelmätyyppi", "选择系统类型", "Systemtyp wählen", "시스템 유형 선택"],
+    "CÓMO EMPEZAR" => ["ALOITUSOHJE", "如何开始", "ERSTE SCHRITTE", "시작 방법"],
+    "ABRIR  →" => ["AVAA  →", "打开 →", "ÖFFNEN  →", "열기 →"],
+    "DRAG & DROP" => ["VEDÄ & PUDOTA", "拖放", "ZIEHEN & ABLEGEN", "드래그 & 드롭"],
+    "ANÁLISIS" => ["ANALYYSI", "分析", "ANALYSE", "해석"],
+    "5 LABORATORIOS" => ["5 LABORATORIOTA", "5 个实验室", "5 LABORE", "5개 실험실"],
+
+    // Detalles -------------------------------------------------------------
+    "● EN VIVO" => ["● LIVE", "● 实时", "● LIVE", "● 라이브"],
+    "● LAZO ESTABLE" => ["● VAKAA SILMUKKA", "● 回路稳定", "● STABILER KREIS", "● 루프 안정"],
+    "● LAZO INESTABLE" => ["● EPAVAKAA SILMUKKA", "● 回路不稳定", "● INSTABILER KREIS", "● 루프 불안정"],
+    "● EN PAUSA" => ["● TAUKO", "● 已暂停", "● PAUSE", "● 일시정지"],
+    "Restablecer" => ["Palauta", "重置", "Zurücksetzen", "재설정"],
+    "RECOMENDADO" => ["SUOSITELTU", "推荐", "EMPFOHLEN", "권장"],
+    "Componentes" => ["Komponentit", "组件", "Komponenten", "컴포넌트"],
 }
