@@ -140,6 +140,11 @@ El script copia el resultado a
 > El binario no está firmado. Para distribuirlo fuera de GitHub Releases,
 > considere firmarlo con un certificado de código.
 
+## Android
+
+La compilación del APK para Android 14 (API 34) tiene su guía propia:
+[`COMPILACION_ANDROID.md`](COMPILACION_ANDROID.md).
+
 ## Pruebas y validación
 
 ```bash

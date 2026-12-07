@@ -5,6 +5,47 @@ reciente va arriba. Instrucciones para agentes: [`AGENTS.md`](../AGENTS.md).
 
 ---
 
+## 2026-12-06 · Guía de compilación Android 14
+
+**Agente:** SubQ Savant 1.4 (OpenCode)
+**Estado:** completado
+**Versión:** 0.4.2 (sin cambios de código)
+**Resumen:** Nuevo `docs/COMPILACION_ANDROID.md` con los pasos para compilar el
+APK (Android 14, API 34), enlazado desde `docs/COMPILACION.md`.
+
+### Objetivo
+
+- Dejar instrucciones reproducibles para que otro agente (p. ej. DeepSeek
+  Free) compile el APK en otra máquina.
+
+### Cambios
+
+- `docs/COMPILACION_ANDROID.md` (nuevo): requisitos (JDK 17, SDK 34, NDK r29
+  `29.0.14206865`, `cargo-apk 0.10.0`, targets aarch64/armv7), instalación,
+  variables de entorno, compilación, `adb install`, problemas comunes y
+  handoff.
+- `docs/COMPILACION.md`: sección «Android» que enlaza la guía.
+
+### Comandos y resultados
+
+- Comprobado en esta máquina: NDK `29.0.14206865` (r29),
+  `platforms/android-35`, `build-tools/36.0.0`, targets Rust de Android
+  instalados y `cargo-apk` presente.
+- `Cargo.toml`: `targetSdkVersion 34` (Android 14) y `minSdkVersion 23`.
+- No se compiló el APK en esta sesión: solo documentación.
+
+### Decisiones
+
+- Guía aparte en vez de una sección enorme dentro de `COMPILACION.md`.
+- El NDK/SDK sigue fuera de git (`Androidsdk/` ignorado).
+
+### Pendiente / siguiente paso
+
+1. Compilar el APK y probarlo en un dispositivo Android 14.
+2. Copiar el artefacto a `dist/` y documentar la ruta.
+
+---
+
 ## 2026-12-06 · Push desbloqueado: NDK fuera de git y v0.4.2 reescrito
 
 **Agente:** SubQ Savant 1.4 (OpenCode)
