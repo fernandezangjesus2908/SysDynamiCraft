@@ -5,6 +5,246 @@ reciente va arriba. Instrucciones para agentes: [`AGENTS.md`](../AGENTS.md).
 
 ---
 
+## 2026-12-07 · AppImage de v0.4.2 regenerado
+
+**Agente:** DeepSeek V4.1 Flash (OpenCode)
+**Estado:** completado
+**Versión:** 0.4.2
+**Resumen:** Tras cerrar la instancia anterior del AppImage, se regeneró el
+artefacto con los metadatos, el icono y el `.desktop` basados en el app ID.
+
+### Objetivo
+- Regenerar el AppImage de la `0.4.2` después de unificar los metadatos con
+  el app ID.
+- Verificar que el binario sigue pasando la comprobación interna.
+
+### Cambios
+- `dist/SysDynamiCraft-0.4.2-x86_64.AppImage`: regenerado; no se versiona.
+- `packaging/appimage/build.sh`: ya usaba los nombres con app ID; sin cambios
+  adicionales en esta pasada.
+
+### Comandos y resultados
+- `bash packaging/appimage/build.sh` → compilación release y empaquetado
+  correctos; AppImage de 5.9 MB.
+- `sha256sum dist/SysDynamiCraft-0.4.2-x86_64.AppImage` →
+  `e0e2118ece58ed8c60725da9d65878a5c496c532fab2158ad2ab6d80da072d9a`.
+- `APPIMAGE_EXTRACT_AND_RUN=1 ./dist/SysDynamiCraft-0.4.2-x86_64.AppImage --check`
+  → `OK · simulación, TF, control y análisis coherentes`.
+
+### Decisiones
+- Se esperó a que la instancia anterior se cerrara; no se mató el proceso del
+  usuario. El error `Text file busy` desapareció al liberar el archivo.
+- El aviso de appimagetool sobre `.appdata.xml` es no bloqueante: el metainfo
+  `.metainfo.xml` está instalado y Flatpak lo compone correctamente.
+
+### Pendiente / siguiente paso
+1. Probar la GUI del AppImage regenerado.
+2. Publicar la `v0.4.2` (tag + release) si se decide.
+3. Fase Flathub: manifiesto escrito por una persona, más historial, release
+   estable y metadatos en inglés.
+
+### Git
+- El AppImage vive en `dist/` y está ignorado por git.
+- Esta entrada y el resto del trabajo de Flatpak se incluyen en el commit de
+  cierre de la sesión.
+
+---
+
+## 2026-12-07 · Flatpak local de v0.4.2
+
+**Agente:** DeepSeek V4.1 Flash (OpenCode)
+**Estado:** completado (Flatpak local compilado, instalado y probado); Flathub pendiente
+**Versión:** 0.4.2
+**Resumen:** Se añadió un manifiesto Flatpak local para Linux con runtime
+`26.08`, extensión Rust, permisos mínimos y nombres basados en el app ID. Se
+compiló, instaló y verificó con `--check`; el AppImage no se pudo regenerar
+porque la versión anterior seguía en ejecución.
+
+### Objetivo
+- Dejar SysDynamiCraft listo para ejecutarse como Flatpak local.
+- Unificar los metadatos de escritorio y AppImage con el app ID.
+- Evitar que el diálogo de exportación dependa de una carpeta no escribible.
+
+### Cambios
+- `packaging/flatpak/io.github.fernandezangjesus2908.SysDynamiCraft.yml`:
+  manifiesto local con `org.freedesktop.Platform`/`Sdk` `26.08`, extensión
+  `org.freedesktop.Sdk.Extension.rust-stable`, compilación offline y permisos
+  `ipc`, Wayland, X11 y DRI.
+- `packaging/flatpak/build.sh`: comandos `build`, `check`, `run` y `clean`.
+- `packaging/flatpak/cargo-sources.json`: dependencias de `Cargo.lock` para el
+  build offline.
+- `packaging/appimage/io.github.fernandezangjesus2908.SysDynamiCraft.desktop`:
+  renombrado desde `SysDynamiCraft.desktop`, icono con app ID y categorías
+  `Education;Engineering;Physics;`.
+- `packaging/appimage/io.github.fernandezangjesus2908.SysDynamiCraft.metainfo.xml`:
+  `launchable` con app ID, `<developer>` (sustituye `developer_name`), capturas
+  y notas de la 0.4.2.
+- `packaging/appimage/build.sh`: usa los nuevos nombres de escritorio e icono.
+- `src/export.rs`: bajo Flatpak no fija `set_directory(export_dir())`; el portal
+  elige la carpeta.
+- `.gitignore`: ignora `/build-dir/` y `/.flatpak-builder/`.
+- `docs/INSTALACION_FLATPAK.md`: guía de build, ejecución, permisos y problemas.
+- `README.md`: fila de Flatpak, inicio rápido, requisitos, novedad y enlace a la
+  guía.
+
+### Comandos y resultados
+- `flatpak-builder --user --install --force-clean build-dir packaging/flatpak/io.github.fernandezangjesus2908.SysDynamiCraft.yml`
+  → compila e instala; `cargo build --release --locked --offline` termina en
+  4m 14s.
+- `flatpak run io.github.fernandezangjesus2908.SysDynamiCraft --check` → exit 0;
+  `OK · simulación, TF, control y análisis coherentes`.
+- `timeout 8s flatpak run io.github.fernandezangjesus2908.SysDynamiCraft` → exit
+  124, sin errores; la GUI arranca.
+- `flatpak info io.github.fernandezangjesus2908.SysDynamiCraft` → versión 0.4.2,
+  runtime 26.08, tamaño 12.4 MB.
+- `appstreamcli validate packaging/appimage/io.github.fernandezangjesus2908.SysDynamiCraft.metainfo.xml`
+  → pasa (1 redundante).
+- `desktop-file-validate packaging/appimage/io.github.fernandezangjesus2908.SysDynamiCraft.desktop`
+  → pasa.
+- `bash -n packaging/flatpak/build.sh` y `bash -n packaging/appimage/build.sh`
+  → pasan.
+- `cargo fmt --check` → sin errores.
+- `cargo test` → 47 pruebas, 0 fallos.
+- `bash packaging/appimage/build.sh` → compila y linuxdeploy termina, pero
+  appimagetool falla con `Text file busy` porque el AppImage anterior sigue
+  montado/ejecutándose.
+
+### Decisiones
+- Se usa el app ID `io.github.fernandezangjesus2908.SysDynamiCraft` también para
+  el `.desktop` y el icono, para cumplir la convención de Flatpak.
+- Runtime `26.08` por ser el más reciente instalado; extensión Rust `1.98.0`.
+- Sin `--filesystem=home` ni red: los diálogos usan XDG Portal.
+- El manifiesto local no se enviará a Flathub: la política prohíbe manifiestos
+  generados por IA y el proyecto aún no tiene historial ni release estable.
+
+### Pendiente / siguiente paso
+1. Cerrar la instancia del AppImage en ejecución y regenerar
+   `dist/SysDynamiCraft-0.4.2-x86_64.AppImage` si se quiere el artefacto
+   actualizado.
+2. Fase Flathub: cuando haya más historial y tag `v0.4.2`, una persona debe
+   escribir el manifiesto, añadir metadatos en inglés y abrir el PR.
+
+### Bloqueos
+- El AppImage anterior sigue ejecutándose (PID 41335) y mantiene montado el
+  archivo; no se mató el proceso del usuario.
+- Flathub: historial de 3 días, sin tag `v0.4.2`, release `v0.4.1` aún
+  pre-release y política de contenido IA.
+
+### Estado de git
+- Sin commit. Cambios: `.gitignore`, `README.md`, `docs/BITACORA_IA.md`,
+  `docs/INSTALACION_FLATPAK.md`, `packaging/appimage/build.sh`, el `.desktop`
+  renombrado, el metainfo, `src/export.rs` y `packaging/flatpak/` sin
+  seguimiento.
+- `flathub.wiki/` sigue sin tocar.
+
+## 2026-12-07 · Tema oscuro Kvantum para el GNU Octave del sistema
+
+**Agente:** DeepSeek V4.1 Flash (OpenCode)
+**Estado:** completado (configuración externa al repositorio)
+**Versión:** sin cambios
+**Resumen:** Se mejoró la interfaz de GNU Octave 11.3.0 del equipo con el motor
+de temas Kvantum (`KvGnomeDark`) y los modos oscuros de editor, terminal, editor
+de variables y workspace. No se modificó código del proyecto.
+
+### Objetivo
+- Sustituir la interfaz clara por una oscura y coherente con GNOME/Wayland.
+- Usar un plugin de estilo Qt6 moderno sin afectar al resto de aplicaciones.
+
+### Cambios
+- Paquetes del sistema: `kvantum 1.1.9-1` y `qt6ct 0.11-10` (Arch, `extra`).
+- `~/.config/Kvantum/kvantum.kvconfig`: `theme=KvGnomeDark`.
+- `~/.local/bin/octave-kvantum`: lanzador que exporta
+  `QT_STYLE_OVERRIDE=kvantum` solo si existe `libkvantum.so`.
+- `~/.local/share/applications/org.octave.Octave.kvantum.desktop`: entrada de
+  menú «GNU Octave (Kvantum)», sin sobrescribir la original.
+- `~/.config/octave/octave-gui.ini`: `style=default`; `color_mode=1` en
+  `[editor]`, `[terminal]`, `[variable_editor]` y `[workspaceview]`.
+  Copia previa en `~/.config/octave/octave-gui.ini.bak-20261207-151201`.
+
+### Comandos y resultados
+- `pkexec pacman -S --needed --noconfirm kvantum qt6ct` → instalación correcta.
+- `kvantummanager --set KvGnomeDark` → configuración escrita.
+- Verificación en el proceso: `grep -c libkvantum /proc/<pid>/maps` → 5 y
+  `QT_STYLE_OVERRIDE=kvantum` en el entorno; Qt6 nativo Wayland.
+- Se eliminó `octave-workspace` (11 bytes) que generó una prueba en la raíz del
+  repositorio.
+
+### Decisiones
+- Se usa un lanzador dedicado en lugar de exportar la variable globalmente para
+  no imponer Kvantum al resto de apps Qt6.
+- Con Kvantum hay que dejar `style=default` en Octave: si se selecciona
+  `Fusion-Dark`, Octave fuerza su propio estilo y anula el plugin.
+- `Fusion-Dark` nativo queda como alternativa de reversión sin dependencias.
+
+### Pendiente / siguiente paso
+1. Confirmar el resultado visual con el usuario.
+2. Si algún dock de Octave queda con colores mezclados, probar `KvArcDark` o
+   `KvDark`, o volver a `Fusion-Dark`.
+
+### Bloqueos
+- No se pudo tomar captura para verificar visualmente: GNOME deniega
+  `org.gnome.Shell.Screenshot` a procesos externos. La comprobación se hizo por
+  librerías cargadas y configuración.
+
+### Estado de git
+- Sin cambios nuevos del repositorio por esta sesión. Persisten modificaciones
+  previas ajenas: `README.md`, `docs/BITACORA_IA.md` y `flathub.wiki/`.
+
+## 2026-12-07 · README renovado con Android y artefactos 0.4.2
+
+**Agente:** DeepSeek V4.1 Flash (OpenCode)
+**Estado:** completado (documentación; sin cambios de código)
+**Versión:** 0.4.2
+**Resumen:** Se rehízo la portada del README con cabecera centrada, badges,
+captura, tabla de descargas, sección Android y novedades de la 0.4.2; también se
+corrigió la duplicidad y el breakpoint de la interfaz móvil.
+
+### Objetivo
+
+- Mejorar la estética y la legibilidad del README.
+- Incorporar los cambios recientes: artefactos 0.4.2, APK Android, Docker y
+  empaquetado.
+- Mantener la información técnica y los enlaces existentes.
+
+### Cambios
+
+- `README.md`: cabecera centrada con logo, título, lema y badges; captura con
+  pie; tabla de descargas; inicio rápido para AppImage, EXE, Android y código
+  fuente; sección de novedades 0.4.2; tabla de requisitos; sección Android con
+  el toolchain Docker y el estado del APK; tabla de documentación con las guías
+  nuevas; árbol de directorios plegable; corrección del breakpoint móvil a
+  1100×620 px y eliminación de la duplicidad.
+- No se tocó código Rust, `Cargo.toml` ni binarios.
+
+### Comandos y resultados
+
+- `git diff --check` → sin errores.
+- Comprobación de enlaces locales con Python → sin enlaces rotos.
+- `git diff --stat` → `README.md`, 170 inserciones y 66 eliminaciones.
+- Sin pruebas de compilación: el cambio es solo documentación.
+
+### Decisiones
+
+- Se refleja el estado real: la última release publicada es `v0.4.1`; los
+  artefactos de `0.4.2` están en `dist/` y aún no se publicaron.
+- Se documenta el APK como debug y se aclara que la variante release sigue
+  pendiente de keystore.
+- Se enlazan `docs/COMPILACION_ANDROID.md` y
+  `docs/INSTALACION_ANDROID_DOCKER.md` desde la portada.
+
+### Pendiente / siguiente paso
+
+1. Revisar el README renderizado en GitHub.
+2. Hacer commit y push del README si se quiere publicar.
+3. Crear el tag/release `v0.4.2` cuando se decida publicar los binarios.
+
+### Notas
+
+- `README.md` quedó modificado y sin commitear.
+- `flathub.wiki/` sigue sin trackear y no se tocó.
+
+---
+
 ## 2026-12-07 · AppImage y EXE de v0.4.2 generados
 
 **Agente:** DeepSeek V4.1 Flash (OpenCode)

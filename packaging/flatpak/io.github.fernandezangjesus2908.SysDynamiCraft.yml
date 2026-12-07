@@ -1,0 +1,40 @@
+app-id: io.github.fernandezangjesus2908.SysDynamiCraft
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: sysdynamicraft
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+modules:
+  - name: sysdynamicraft
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/sysdynamicraft/cargo
+    build-commands:
+      - cargo build --release --locked --offline
+      - install -Dm755 target/release/sysdynamicraft /app/bin/sysdynamicraft
+      - install -Dm644 packaging/appimage/io.github.fernandezangjesus2908.SysDynamiCraft.desktop /app/share/applications/io.github.fernandezangjesus2908.SysDynamiCraft.desktop
+      - install -Dm644 packaging/appimage/io.github.fernandezangjesus2908.SysDynamiCraft.metainfo.xml /app/share/metainfo/io.github.fernandezangjesus2908.SysDynamiCraft.metainfo.xml
+      - install -Dm644 assets/branding/sysdynamicraft.svg /app/share/icons/hicolor/scalable/apps/io.github.fernandezangjesus2908.SysDynamiCraft.svg
+      - install -Dm644 assets/branding/sysdynamicraft-512.png /app/share/icons/hicolor/512x512/apps/io.github.fernandezangjesus2908.SysDynamiCraft.png
+      - install -Dm644 LICENSE /app/share/licenses/io.github.fernandezangjesus2908.SysDynamiCraft/LICENSE
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - .flatpak-builder
+          - target
+          - dist
+          - build-dir
+          - flathub.wiki
+          - packaging/appimage/build
+          - packaging/appimage/tools
+      - cargo-sources.json

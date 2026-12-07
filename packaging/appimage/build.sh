@@ -63,20 +63,20 @@ mkdir -p \
 
 install -Dm755 target/release/sysdynamicraft \
   "$APPDIR/usr/bin/sysdynamicraft"
-install -Dm644 packaging/appimage/SysDynamiCraft.desktop \
-  "$APPDIR/usr/share/applications/SysDynamiCraft.desktop"
+install -Dm644 packaging/appimage/io.github.fernandezangjesus2908.SysDynamiCraft.desktop \
+  "$APPDIR/usr/share/applications/io.github.fernandezangjesus2908.SysDynamiCraft.desktop"
 install -Dm644 packaging/appimage/io.github.fernandezangjesus2908.SysDynamiCraft.metainfo.xml \
   "$APPDIR/usr/share/metainfo/io.github.fernandezangjesus2908.SysDynamiCraft.metainfo.xml"
 install -Dm644 assets/branding/sysdynamicraft-512.png \
-  "$APPDIR/usr/share/icons/hicolor/512x512/apps/sysdynamicraft.png"
+  "$APPDIR/usr/share/icons/hicolor/512x512/apps/io.github.fernandezangjesus2908.SysDynamiCraft.png"
 install -Dm644 assets/branding/sysdynamicraft-128.png \
-  "$APPDIR/usr/share/icons/hicolor/128x128/apps/sysdynamicraft.png"
+  "$APPDIR/usr/share/icons/hicolor/128x128/apps/io.github.fernandezangjesus2908.SysDynamiCraft.png"
 install -Dm755 packaging/appimage/AppRun "$APPDIR/AppRun"
 
 # Enlaces que espera el estándar AppImage.
-ln -sf usr/share/applications/SysDynamiCraft.desktop "$APPDIR/SysDynamiCraft.desktop"
-ln -sf usr/share/icons/hicolor/512x512/apps/sysdynamicraft.png "$APPDIR/sysdynamicraft.png"
-ln -sf usr/share/icons/hicolor/512x512/apps/sysdynamicraft.png "$APPDIR/.DirIcon"
+ln -sf usr/share/applications/io.github.fernandezangjesus2908.SysDynamiCraft.desktop "$APPDIR/io.github.fernandezangjesus2908.SysDynamiCraft.desktop"
+ln -sf usr/share/icons/hicolor/512x512/apps/io.github.fernandezangjesus2908.SysDynamiCraft.png "$APPDIR/io.github.fernandezangjesus2908.SysDynamiCraft.png"
+ln -sf usr/share/icons/hicolor/512x512/apps/io.github.fernandezangjesus2908.SysDynamiCraft.png "$APPDIR/.DirIcon"
 
 USE_LINUXDEPLOY="${USE_LINUXDEPLOY:-1}"
 if [[ "$USE_LINUXDEPLOY" == "1" ]]; then
@@ -92,8 +92,8 @@ if [[ "$USE_LINUXDEPLOY" == "1" ]]; then
   if ! APPIMAGE_EXTRACT_AND_RUN=1 "$LINUXDEPLOY" \
       --appdir "$APPDIR" \
       --executable "$APPDIR/usr/bin/sysdynamicraft" \
-      --desktop-file "$APPDIR/usr/share/applications/SysDynamiCraft.desktop" \
-      --icon-file "$APPDIR/usr/share/icons/hicolor/512x512/apps/sysdynamicraft.png"; then
+      --desktop-file "$APPDIR/usr/share/applications/io.github.fernandezangjesus2908.SysDynamiCraft.desktop" \
+      --icon-file "$APPDIR/usr/share/icons/hicolor/512x512/apps/io.github.fernandezangjesus2908.SysDynamiCraft.png"; then
     echo "Aviso: linuxdeploy falló; se usará un AppDir mínimo." >&2
   fi
 fi

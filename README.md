@@ -1,22 +1,180 @@
-# SysDynamiCraft
+<p align="center">
+  <img src="assets/branding/sysdynamicraft-512.png" width="120" alt="Logo de SysDynamiCraft">
+</p>
 
-**Laboratorio interactivo de sistemas dinámicos, análisis y control.**
+<h1 align="center">SysDynamiCraft</h1>
 
-[![CI](https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/ci.yml/badge.svg)](https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/ci.yml)
-[![Release](https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/release.yml/badge.svg)](https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/release.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-4de1bf.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/Rust-1.88%2B-f74c00.svg)](https://www.rust-lang.org/)
-[![Julia](https://img.shields.io/badge/Julia-validaci%C3%B3n-9558b2.svg)](julia/)
+<p align="center">
+  <strong>Laboratorio interactivo de sistemas dinámicos, análisis y control.</strong><br>
+  Construye, simula y regula sistemas físicos en tiempo real, sin webview y sin conexión.
+</p>
 
-SysDynamiCraft es una aplicación nativa de escritorio para construir, simular,
-analizar y regular sistemas físicos. La interfaz está escrita en **Rust** con
-`eframe`/`egui`; la carpeta `julia/` contiene una implementación de referencia y
-un conjunto de validaciones numéricas de los mismos modelos.
+<p align="center">
+  <a href="https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/ci.yml">
+    <img src="https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/ci.yml/badge.svg" alt="CI">
+  </a>
+  <a href="https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/release.yml">
+    <img src="https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/release.yml/badge.svg" alt="Release">
+  </a>
+  <a href="https://github.com/fernandezangjesus2908/SysDynamiCraft/releases">
+    <img src="https://img.shields.io/github/v/release/fernandezangjesus2908/SysDynamiCraft?include_prereleases&label=release" alt="Última release">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-MIT-4de1bf.svg" alt="Licencia MIT">
+  </a>
+  <a href="https://www.rust-lang.org/">
+    <img src="https://img.shields.io/badge/Rust-1.88%2B-f74c00.svg" alt="Rust 1.88+">
+  </a>
+  <a href="julia/">
+    <img src="https://img.shields.io/badge/Julia-validaci%C3%B3n-9558b2.svg" alt="Julia">
+  </a>
+</p>
 
-No usa webview, no necesita conexión a internet y no requiere Julia ni Rust para
-ejecutarse desde una AppImage o un EXE ya compilados.
+<p align="center">
+  <img src="https://img.shields.io/badge/Linux-AppImage-4de1bf?logo=linux&logoColor=white" alt="Linux">
+  <img src="https://img.shields.io/badge/Windows-EXE-0078D4?logo=windows&logoColor=white" alt="Windows">
+  <img src="https://img.shields.io/badge/Android-APK%20debug-3DDC84?logo=android&logoColor=white" alt="Android">
+</p>
 
-<img width="1280" height="760" alt="image" src="https://github.com/user-attachments/assets/e5df0185-061f-4235-a869-5a4628ada04f" />
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/e5df0185-061f-4235-a869-5a4628ada04f" alt="Vista de Sistemas dinámicos" width="100%">
+  <br>
+  <sub>Vista de <strong>Sistemas dinámicos</strong>: física, controles, monitor y análisis en una sola ventana.</sub>
+</p>
+
+---
+
+SysDynamiCraft es una aplicación nativa para **escritorio y Android** con la que
+puedes construir, simular, analizar y regular sistemas físicos. La interfaz está
+escrita en **Rust** con `eframe`/`egui`; la carpeta `julia/` contiene una
+implementación de referencia y un conjunto de validaciones numéricas
+independientes de los mismos modelos.
+
+> **Sin webview, sin conexión y sin dependencias en tiempo de ejecución.**<br>
+> Los binarios ya compilados no necesitan Rust, Julia ni un navegador.
+
+> [!NOTE]
+> **Versión actual:** `0.4.2` · **Última release publicada:** `v0.4.1` · **MSRV:** Rust `1.88`
+>
+> Los artefactos de la `0.4.2` se generan localmente en `dist/` y no se
+> versionan. La publicación formal se hará al crear el tag `v0.4.2`.
+
+## Descargas
+
+| Plataforma | Artefacto | Estado |
+|---|---|---|
+| **Linux x86_64** | `SysDynamiCraft-0.4.2-x86_64.AppImage` · 5.9 MB | Generado en `dist/` · release pendiente |
+| **Linux · Flatpak local** | `packaging/flatpak/` | Build local · no publicado en Flathub |
+| **Windows x86_64** | `SysDynamiCraft-0.4.2-windows-x86_64.exe` · 7.2 MB | Generado en `dist/` · release pendiente |
+| **Android 6.0+** | `SysDynamiCraft.apk` (debug) · target API 34 | Compilado · release pendiente de firma |
+| **Código fuente** | `cargo run --release` | Disponible en este repositorio |
+
+La release pública más reciente es **v0.4.1**. Hasta que se publique la `v0.4.2`,
+los binarios nuevos viven en `dist/`; las instrucciones para regenerarlos están
+en [docs/COMPILACION.md](docs/COMPILACION.md). También puedes consultar las
+[releases publicadas](https://github.com/fernandezangjesus2908/SysDynamiCraft/releases).
+
+### Linux · AppImage
+
+```bash
+chmod +x dist/SysDynamiCraft-0.4.2-x86_64.AppImage
+./dist/SysDynamiCraft-0.4.2-x86_64.AppImage
+```
+
+Si el sistema no tiene FUSE:
+
+```bash
+./dist/SysDynamiCraft-0.4.2-x86_64.AppImage --appimage-extract-and-run
+```
+
+### Linux · Flatpak local
+
+Requiere `flatpak` y `flatpak-builder`, además del runtime, SDK y extensión
+Rust `26.08`. La primera vez:
+
+```bash
+flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install flathub \
+  org.freedesktop.Platform//26.08 \
+  org.freedesktop.Sdk//26.08 \
+  org.freedesktop.Sdk.Extension.rust-stable//26.08
+```
+
+Después:
+
+```bash
+packaging/flatpak/build.sh build
+packaging/flatpak/build.sh run
+```
+
+La guía completa, con permisos, archivos instalados y solución de problemas,
+está en [docs/INSTALACION_FLATPAK.md](docs/INSTALACION_FLATPAK.md).
+
+### Windows · EXE
+
+Descarga o copia `SysDynamiCraft-0.4.2-windows-x86_64.exe` y ejecútalo. Es un
+binario único; no requiere instalar Rust ni Visual Studio.
+
+### Android · APK
+
+El APK usa la misma interfaz y la misma simulación. Está preparado para
+**Android 6.0+** (API mínima 23) con **target API 34** y las arquitecturas
+`arm64-v8a` y `armeabi-v7a`.
+
+El contenedor `sysdynamicraft-android` se crea una sola vez siguiendo la guía de
+Docker enlazada. Si ya existe:
+
+```bash
+docker start sysdynamicraft-android
+docker exec -it -u builder sysdynamicraft-android bash
+source /opt/android-build/env.sh
+cd /work
+cargo apk build --lib
+adb install -r target/debug/apk/SysDynamiCraft.apk
+```
+
+- Compilación Android: [docs/COMPILACION_ANDROID.md](docs/COMPILACION_ANDROID.md)
+- Toolchain reproducible en Docker: [docs/INSTALACION_ANDROID_DOCKER.md](docs/INSTALACION_ANDROID_DOCKER.md)
+
+La variante **release** del APK queda pendiente de configurar
+`[package.metadata.android.signing.release]` con un keystore.
+
+### Desde el código fuente
+
+```bash
+git clone https://github.com/fernandezangjesus2908/SysDynamiCraft.git
+cd SysDynamiCraft
+cargo run --release
+```
+
+| Plataforma | Requisitos |
+|---|---|
+| **Linux** | Rust estable 1.88+, `pkg-config`, cabeceras de X11/Wayland, `libxkbcommon` y una GPU/controlador OpenGL. |
+| **Linux (Flatpak)** | `flatpak`, `flatpak-builder`, runtime/SDK `26.08` y extensión Rust. |
+| **Windows** | Rust estable 1.88+ y el toolchain MSVC. |
+| **Android** | Docker (recomendado) o JDK 17, SDK 34, NDK r29 y `cargo-apk`. |
+
+## Novedades de la 0.4.2
+
+- **Biblioteca dinámica en el diagrama de bloques**: sumas, ganancias,
+  integradores, derivadores y registros que se añaden, arrastran, conectan y
+  eliminan con sus cables recalculados automáticamente.
+- **Viaje en el tiempo del osciloscopio**: en pausa puedes elegir un instante del
+  historial y verlo en el centro de la gráfica, con el pasado a la izquierda y el
+  futuro a la derecha.
+- **Interfaz móvil propia**: navegación por paneles, una columna en retrato y dos
+  columnas para física y osciloscopios en apaisado, compartiendo tema,
+  configuración e historial con el escritorio.
+- **Exportación Julia renovada** con `ControlSystems.jl` y `Plots.jl`: informe de
+  polos, márgenes, sobreimpulso y asentamiento, más escalón, lugar de las raíces
+  y Bode.
+- **Empaquetado Android**: APK debug para `arm64-v8a` y `armeabi-v7a`, toolchain
+  reproducible en Docker y guía de compilación.
+- **Empaquetado de escritorio**: AppImage y EXE de la `0.4.2` generados, y
+  corrección del script de AppImage para que la descarga de herramientas no
+  contamine la ruta en CI.
+- **Flatpak local**: manifiesto para Linux con runtime `26.08`, permisos mínimos
+  y diálogos de archivo vía portal.
 
 ## Laboratorios
 
@@ -28,8 +186,8 @@ ejecutarse desde una AppImage o un EXE ya compilados.
 | Sistema neumático | Línea de aire R–L–C con tobera–aleta y fuelle opcionales | 2 (5 con ambos) | `p_s(t)` / `p_c(t)` | Etapa, tobera–aleta o fuelle |
 | Sistema hidráulico | Válvula, columna de aceite y acumulador | 2 | `p_s(t)` / `p_c(t)` | Etapa hidráulica R–L–C |
 
-Cada etapa adicional añade dos estados (o tres en el caso del volante del motor) y
-actualiza automáticamente la función de transferencia, los polos, el Bode, la
+Cada etapa adicional añade dos estados (o tres en el caso del volante del motor)
+y actualiza automáticamente la función de transferencia, los polos, el Bode, la
 discretización y la respuesta temporal. El laboratorio neumático admite además
 una tobera–aleta (un estado) y un fuelle (dos estados) como accesorios opcionales.
 
@@ -43,20 +201,16 @@ La barra superior organiza la aplicación en tres vistas independientes:
 | **Osciloscopio y control** | Dos osciloscopios grandes (lazo abierto y lazo de control) ejecutándose a la vez, miniatura animada del sistema y los mismos controles de la vista de sistemas. |
 | **Diagrama de bloques** | Diagramas vectoriales de lazo abierto y cerrado, fórmulas `C(s)`, `P(s)`, `L(s)` y `T(s)`, biblioteca de sensores genéricos y biblioteca de bloques dinámicos. |
 
-En ventanas estrechas (menos de 980 px) la aplicación cambia a una interfaz
-móvil con navegación por paneles, una columna en retrato y dos columnas en
-apaisado; la configuración y la simulación son exactamente las mismas.
+En ventanas menores de **1100 px de ancho o 620 px de alto**, la aplicación
+cambia a una **interfaz móvil** propia: navegación por paneles, una columna en
+retrato y dos columnas para la física/scope en apaisado. La simulación, el
+historial, los controles y el análisis son los mismos; solo cambia la composición.
 
 La configuración es un espejo: cambiar un parámetro, la excitación o la
 regulación en **Sistemas dinámicos** actualiza **Osciloscopio y control**, y
 viceversa. Las pestañas de los cinco laboratorios solo aparecen dentro de
 **Sistemas dinámicos**; los atajos `1`–`5` siguen cambiando el sistema activo
 desde cualquier vista.
-
-En ventanas menores de 1100 px de ancho o 620 px de alto, la aplicación cambia a
-una **interfaz móvil** propia: navegación por paneles, una columna en retrato y
-dos columnas para la física/scope en apaisado. La simulación, el historial, los
-controles y el análisis son los mismos; solo cambia la composición.
 
 ## Características
 
@@ -87,44 +241,13 @@ controles y el análisis son los mismos; solo cambia la composición.
   en el centro de la gráfica con el historial a ambos lados.
 - **Interfaz móvil** adaptativa, con paneles apilados en retrato y dos columnas
   en apaisado, compartiendo tema y configuración con el escritorio.
+- **APK Android** (debug) con la misma interfaz y simulación, para `arm64-v8a` y
+  `armeabi-v7a`.
 - **Sensores genéricos** con nombres de ingeniería, iconos vectoriales propios y
   modelos `H_s(s) = K/(τs+1)`; sin marcas, logos ni datasheets.
 - **Tema oscuro** y tipografías Inter/JetBrains Mono incluidas en el binario.
-- **AppImage** portable para Linux y **EXE** para Windows.
+- **AppImage** portable para Linux, **EXE** para Windows y **APK** para Android.
 - **Validación Julia** independiente de los modelos.
-
-## Inicio rápido
-
-### AppImage (Linux)
-
-```bash
-chmod +x SysDynamiCraft-0.4.2-x86_64.AppImage
-./SysDynamiCraft-0.4.2-x86_64.AppImage
-```
-
-También se puede extraer sin FUSE:
-
-```bash
-./SysDynamiCraft-0.4.2-x86_64.AppImage --appimage-extract-and-run
-```
-
-### Windows
-
-Descarga `SysDynamiCraft-0.4.2-windows-x86_64.exe` desde la sección de
-releases y ejecútalo. Es un binario único; no requiere instalar Rust ni Visual
-Studio.
-
-### Desde el código fuente
-
-```bash
-git clone https://github.com/fernandezangjesus2908/SysDynamiCraft.git
-cd SysDynamiCraft
-cargo run --release
-```
-
-Requisitos en Linux: Rust estable, `pkg-config`, cabeceras de X11/Wayland,
-`libxkbcommon` y una GPU/controlador OpenGL. En Windows: Rust estable y el
-toolchain MSVC. Consulta [docs/COMPILACION.md](docs/COMPILACION.md).
 
 ## Uso
 
@@ -293,6 +416,9 @@ La implementación completa, unidades internas, ecuaciones y supuestos están en
 
 ## Estructura del proyecto
 
+<details>
+<summary><strong>Ver árbol de directorios</strong></summary>
+
 ```text
 src/
   main.rs              CLI y arranque de la ventana
@@ -320,19 +446,26 @@ src/
     block_diagram.rs   diagramas de bloques y sensores
 julia/                 validación numérica de referencia
 docs/                  arquitectura, modelos, guía y compilación
-packaging/             AppImage, escritorio y Windows
+packaging/             AppImage, escritorio, Android y Windows
 scripts/               compilación y validación
 ```
 
+</details>
+
 ## Documentación
 
-- [Guía de usuario](docs/GUIA_USUARIO.md)
-- [Arquitectura](docs/ARQUITECTURA.md)
-- [Modelos matemáticos](docs/MODELOS.md)
-- [Compilación y empaquetado](docs/COMPILACION.md)
-- [Validación Julia](julia/README.md)
-- [Contribuir](CONTRIBUTING.md)
-- [Cambios](CHANGELOG.md)
+| Documento | Contenido |
+|---|---|
+| [Guía de usuario](docs/GUIA_USUARIO.md) | Recorrido por la interfaz, los laboratorios y las vistas. |
+| [Arquitectura](docs/ARQUITECTURA.md) | Organización del código, simulación y capas de la UI. |
+| [Modelos matemáticos](docs/MODELOS.md) | Ecuaciones, unidades y supuestos de cada sistema. |
+| [Compilación y empaquetado](docs/COMPILACION.md) | Linux, Windows, AppImage y validación. |
+| [Compilación Android](docs/COMPILACION_ANDROID.md) | APK, SDK, NDK, `cargo-apk` y firma. |
+| [Android en Docker](docs/INSTALACION_ANDROID_DOCKER.md) | Toolchain reproducible sin tocar el host. |
+| [Flatpak local](docs/INSTALACION_FLATPAK.md) | Build, instalación, permisos y solución de problemas. |
+| [Validación Julia](julia/README.md) | Implementación de referencia y pruebas numéricas. |
+| [Contribuir](CONTRIBUTING.md) | Guía para cambios, pruebas y estilo. |
+| [Cambios](CHANGELOG.md) | Historial de versiones y novedades. |
 
 ## Validación
 
@@ -346,6 +479,8 @@ julia --project=julia julia/validacion.jl   # opcional, requiere Julia
 
 La validación Julia no forma parte del binario: es una segunda implementación
 independiente para comprobar ganancias DC, estabilidad y frecuencias naturales.
+La CI ejecuta además `cargo fmt --check`, `cargo clippy`, los tests y `--check`
+en Linux, y compila el EXE de Windows.
 
 ## Licencia
 

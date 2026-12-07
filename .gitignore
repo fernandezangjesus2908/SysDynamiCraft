@@ -7,3 +7,7 @@
 
 # Android SDK/NDK local (binarios grandes, no versionar)
 Androidsdk/
+
+# Flatpak local
+/build-dir/
+/.flatpak-builder/

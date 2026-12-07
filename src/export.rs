@@ -140,8 +140,13 @@ fn choose_save_path(lab: Lab, kind: ExportKind) -> Option<PathBuf> {
         .set_title(kind.dialog_title())
         .set_file_name(default_file_name(lab, kind))
         .add_filter(kind.filter_name(), &[kind.extension()]);
-    if let Ok(dir) = export_dir() {
-        dialog = dialog.set_directory(dir);
+    // En Flatpak el directorio de trabajo (/app/bin) no es escribible y el
+    // portal de archivos ya ofrece una ubicación válida. No imponemos una
+    // carpeta por defecto para no romper el diálogo.
+    if std::env::var_os("FLATPAK_ID").is_none() {
+        if let Ok(dir) = export_dir() {
+            dialog = dialog.set_directory(dir);
+        }
     }
     dialog.save_file().map(|path| with_extension(path, kind))
 }

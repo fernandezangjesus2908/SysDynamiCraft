@@ -15,16 +15,33 @@
       la traza a CSV o a un script Julia.
     </p>
   </description>
-  <launchable type="desktop-id">SysDynamiCraft.desktop</launchable>
+  <launchable type="desktop-id">io.github.fernandezangjesus2908.SysDynamiCraft.desktop</launchable>
   <url type="homepage">https://github.com/fernandezangjesus2908/SysDynamiCraft</url>
-  <developer_name>SysDynamiCraft contributors</developer_name>
+  <developer id="https://github.com/fernandezangjesus2908">
+    <name>SysDynamiCraft contributors</name>
+  </developer>
   <categories>
     <category>Education</category>
-    <category>Science</category>
+    <category>Engineering</category>
+    <category>Physics</category>
   </categories>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Vista de inicio con los laboratorios disponibles</caption>
+      <image type="source">https://raw.githubusercontent.com/fernandezangjesus2908/SysDynamiCraft/6d05bf5/docs/capturas/inicio.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Laboratorio hidráulico y análisis de lazo cerrado</caption>
+      <image type="source">https://raw.githubusercontent.com/fernandezangjesus2908/SysDynamiCraft/6d05bf5/docs/capturas/hidraulico.png</image>
+    </screenshot>
+  </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.4.2" date="2026-12-06"/>
+    <release version="0.4.2" date="2026-12-06">
+      <description>
+        <p>Biblioteca dinámica de bloques, viaje en el tiempo del osciloscopio, interfaz móvil y exportación Julia renovada.</p>
+      </description>
+    </release>
     <release version="0.4.1" date="2026-12-06"/>
     <release version="0.4.0" date="2026-12-06"/>
     <release version="0.3.0" date="2026-12-05"/>
