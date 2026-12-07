@@ -33,7 +33,7 @@ download_tool() {
   local name="$1" url="$2"
   local target="$TOOLS/$name"
   if [[ ! -x "$target" ]]; then
-    echo "· Descargando $name…"
+    echo "· Descargando $name…" >&2
     curl -L --fail --retry 3 --silent --show-error -o "$target" "$url"
     chmod +x "$target"
   fi

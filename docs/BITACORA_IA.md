@@ -5,6 +5,207 @@ reciente va arriba. Instrucciones para agentes: [`AGENTS.md`](../AGENTS.md).
 
 ---
 
+## 2026-12-07 · AppImage y EXE de v0.4.2 generados
+
+**Agente:** DeepSeek V4.1 Flash (OpenCode)
+**Estado:** completado (artefactos generados y commit incluido)
+**Versión:** 0.4.2
+**Resumen:** Se generó la AppImage x86_64 de v0.4.2 en `dist/`, se obtuvo
+el EXE oficial de Windows desde el artefacto de CI del commit actual y se
+corrigió el bug de `packaging/appimage/build.sh` que rompía el job de AppImage.
+No se versionaron binarios.
+
+### Objetivo
+
+- Generar AppImage y EXE de la versión 0.4.2.
+- Corregir el empaquetado AppImage para que CI no falle.
+- Hacer un commit pequeño, sin binarios pesados.
+
+### Cambios
+
+- `packaging/appimage/build.sh`: `download_tool()` ahora escribe el mensaje de
+  descarga en `stderr`; antes contaminaba la ruta capturada con `$(...)` y hacía
+  fallar linuxdeploy/appimagetool.
+- `docs/BITACORA_IA.md`: nueva entrada.
+- `docs/INSTALACION_ANDROID_DOCKER.md`: se incluye en el commit (documentación
+  del toolchain Android en Docker).
+
+### Comandos y resultados
+
+- `bash packaging/appimage/build.sh` → compila release en 4m13s, ejecuta
+  linuxdeploy y appimagetool. Genera
+  `dist/SysDynamiCraft-0.4.2-x86_64.AppImage` (5.9 MB).
+- `APPIMAGE_EXTRACT_AND_RUN=1 ./dist/SysDynamiCraft-0.4.2-x86_64.AppImage --check`
+  → `OK · simulación, TF, control y análisis coherentes`.
+- `sha256sum` AppImage →
+  `eb5cb54c79218a07bb29b5957265302582ba50940ea6162d9a4cadd3ffbc7363`.
+- `gh run download 47738712153 -n SysDynamiCraft-Windows -D /tmp/opencode/exe-artifact`
+  → descarga `SysDynamiCraft-0.4.2-windows-x86_64.exe` (7,458,304 bytes) del job
+  Windows exitoso.
+- `file` EXE → `PE32+ executable for MS Windows 6.00 (console), x86-64`.
+- `strings` EXE → `SysDynamiCraft 0.4.2`.
+- `sha256sum` EXE →
+  `5506a35e77e5829df89e699766482e354cb514054d267f4b68cdde109e0ae236`.
+- Commit único y push a `origin/main`; solo se añadieron `build.sh`,
+  `docs/BITACORA_IA.md` y `docs/INSTALACION_ANDROID_DOCKER.md`.
+
+### Decisiones
+
+- El EXE se tomó del artefacto oficial de CI del run `47738712153` porque el
+  código es el mismo que HEAD y evita un cross-compile MSVC local largo. La
+  versión se verificó con `strings`.
+- No se commitearon `dist/*.AppImage` ni `dist/*.exe`: están en `.gitignore` y
+  el push debía quedar ligero.
+- Se corrigió `build.sh` para que el job de AppImage de CI pueda pasar en el
+  próximo push.
+
+### Pendiente / siguiente paso
+
+1. Si se quiere publicación formal, crear tag `v0.4.2` y release con AppImage +
+   EXE.
+2. Probar la AppImage abriendo la GUI en un escritorio real (aquí solo se
+   ejecutó `--check`).
+3. Probar el EXE en Windows (no se puede ejecutar en Linux).
+4. El APK release sigue pendiente de keystore; el debug ya está en
+   `target/debug/apk/`.
+
+### Notas
+
+- `flathub.wiki/` sigue sin trackear y no se tocó.
+- Los binarios quedaron solo en `dist/` (ignorados por git).
+
+---
+
+## 2026-12-07 · APK debug compilado correctamente
+
+**Agente:** DeepSeek V4 Pro (OpenCode)
+**Estado:** completado (compilación debug); APK release pendiente de firma
+**Versión:** 0.4.2 (sin cambios de código)
+**Resumen:** Se compiló el APK Android en modo debug dentro del contenedor
+`sysdynamicraft-android`. Quedó en `target/debug/apk/SysDynamiCraft.apk`
+(172 MB) con ABIs `arm64-v8a` y `armeabi-v7a`. El build release compila bien,
+pero `cargo-apk` exige configurar un keystore de firma, así que quedó sin
+empaquetar.
+
+### Objetivo
+
+- Compilar el APK del proyecto (solo compilación, sin emulador ni cambios de UI).
+
+### Comandos y resultados
+
+- `cargo apk build --lib --release` → compila los dos targets (1m50s y 1m12s),
+  pero falla al firmar: `Error: Configure a release keystore via
+  '[package.metadata.android.signing.release]'`.
+- `cargo apk build --lib` → OK. Genera y firma (debug.keystore)
+  `target/debug/apk/SysDynamiCraft.apk`.
+- `aapt2 dump badging` → package `io.github.fernandezangjesus2908.sysdynamicraft`,
+  versionName `0.4.2`, versionCode `16778242`, minSdk `23`, targetSdk `34`,
+  native-code `arm64-v8a` + `armeabi-v7a`, activity `NativeActivity`.
+- `sha256sum` → `2e1a315f2f417bcc11a7b1be26527eaa6d748adcbecffb31dcf78629f0651dc8`
+  (172 MB).
+
+### Decisiones
+
+- Se compiló debug porque el release exige un keystore (secreto) y no se pidió
+  configurarlo; el APK debug es instalable y suficiente para probar.
+
+### Pendiente / siguiente paso
+
+1. Configurar firma release en `Cargo.toml`
+   (`[package.metadata.android.signing.release]`) si se quiere un APK para
+   distribución.
+2. Probar en el emulador x86_64 (compilar con `--target x86_64-linux-android`)
+   o en un teléfono ARM.
+3. Revisar la interfaz móvil y los tamaños táctiles.
+4. Copiar el APK a `dist/` si procede.
+
+### Notas
+
+- Aviso (no bloqueante) en `src/lib.rs:299`: `extern fn` con `AndroidApp` no es
+  FFI-safe (`improper_ctypes_definitions`). No impide compilar.
+- `git status`: `M docs/BITACORA_IA.md`, `?? docs/INSTALACION_ANDROID_DOCKER.md`,
+  `?? flathub.wiki/` (este último preexistente, no tocado). Sin commit.
+
+---
+
+## 2026-12-07 · Dependencias Android instaladas en Docker
+
+**Agente:** DeepSeek V4.1 Flash (OpenCode)
+**Estado:** completado (dependencias); APK no compilado
+**Versión:** 0.4.2 (sin cambios de código)
+**Resumen:** Se creó el contenedor Docker `sysdynamicraft-android` con JDK 17,
+Rust 1.100.1, `cargo-apk` 0.10.0, SDK Android 34, Build-Tools 34.0.0, NDK
+29.0.14206865 y los targets aarch64/armv7/x86_64. Los pasos quedaron en
+`docs/INSTALACION_ANDROID_DOCKER.md`.
+
+### Objetivo
+
+- Instalar las dependencias que faltaban para compilar el APK, aisladas en
+  Docker.
+- Dejar los pasos reproducibles en un Markdown del sistema.
+
+### Cambios
+
+- `docs/INSTALACION_ANDROID_DOCKER.md` (nuevo): uso del contenedor,
+  compilación, prueba en emulador x86_64, recreación desde cero y problemas
+  comunes.
+- `docs/BITACORA_IA.md`: esta entrada.
+- No se modificó `Cargo.toml`, código fuente ni `docs/COMPILACION_ANDROID.md`.
+- No se instaló nada en el host ni en `arch-lab`; el SDK/NDK y el toolchain
+  viven en el volumen Docker `sysdynamicraft-android-toolchain`.
+
+### Comandos y resultados
+
+- `docker run ... archlinux:latest sleep infinity` → contenedor
+  `sysdynamicraft-android`.
+- `pacman -Syu ... jdk17-openjdk` → JDK 17.0.21.1. Apareció un aviso de
+  `pacman-key` («no secret key available to sign with»), no bloqueante; los
+  paquetes se instalaron.
+- `rustup` con toolchain 1.100.1 + `rustup target add` para
+  `aarch64-linux-android`, `armv7-linux-androideabi` y
+  `x86_64-linux-android` → ok. También `rustup component add rustfmt clippy`
+  → rustfmt 1.11.0 / clippy 0.1.100.
+- `cargo install cargo-apk --locked --version 0.10.0` → `cargo-apk 0.10.0`.
+- `sdkmanager` 19.0: instalados `platform-tools` 37.0.3,
+  `platforms;android-34` (rev 3), `build-tools;34.0.0` y
+  `ndk;29.0.14206865`.
+- Verificación dentro del contenedor: `java -version` (17.0.21.1),
+  `rustc --version` (1.100.1), `cargo apk version` (0.10.0),
+  `sdkmanager --version` (19.0) → ok.
+- `du -sh /opt/android-build` → ~3.9 GB.
+- No se ejecutó `cargo apk build`; el APK sigue pendiente.
+
+### Decisiones
+
+- Usar un contenedor dedicado (`sysdynamicraft-android`) en vez de `arch-lab`
+  para no alterar el laboratorio existente.
+- SDK/NDK propios en `/opt/android-build/sdk` para no tocar
+  `~/Android/Sdk` del host.
+- Rust y `cargo-apk` en `/opt/android-build` para no tocar `~/.cargo` ni
+  `~/.rustup`.
+- Incluir `x86_64-linux-android` porque el único AVD es x86_64; el APK de
+  distribución sigue siendo arm64/armv7.
+
+### Pendiente / siguiente paso
+
+1. Compilar el APK release dentro del contenedor.
+2. Probarlo en el emulador x86_64 o en un teléfono ARM.
+3. Revisar la interfaz móvil y los tamaños táctiles.
+4. Copiar el APK a `dist/` y documentar la ruta final.
+
+### Bloqueos
+
+- Ninguno para instalar dependencias. Para probar en el emulador hay que
+  compilar x86_64, porque `Cargo.toml` solo declara arm64/armv7.
+
+### Estado de git
+
+- Sin commit. Quedan `docs/INSTALACION_ANDROID_DOCKER.md` (nuevo) y
+  `docs/BITACORA_IA.md` (modificado). Ya existía `flathub.wiki/` sin
+  trackear; no se tocó.
+
+---
+
 ## 2026-12-06 · Guía de compilación Android 14
 
 **Agente:** SubQ Savant 1.4 (OpenCode)
