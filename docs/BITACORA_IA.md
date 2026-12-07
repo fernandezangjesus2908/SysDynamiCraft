@@ -5,6 +5,61 @@ reciente va arriba. Instrucciones para agentes: [`AGENTS.md`](../AGENTS.md).
 
 ---
 
+## 2026-12-06 · Push desbloqueado: NDK fuera de git y v0.4.2 reescrito
+
+**Agente:** SubQ Savant 1.4 (OpenCode)
+**Estado:** completado
+**Versión:** 0.4.2 (commit reescrito y publicado)
+**Resumen:** GitHub rechazó el push de `v0.4.2` por binarios del Android NDK
+>100 MB; se dejó de trackear `Androidsdk/`, se ignoró y se reescribió el
+commit antes de subirlo.
+
+### Objetivo
+
+- Desbloquear el push a `origin/main` sin versionar el Android SDK/NDK.
+
+### Cambios
+
+- `Androidsdk/`: `git rm -r --cached` (20.125 archivos; siguen en disco).
+- `.gitignore`: nueva regla `Androidsdk/`.
+- Commit `v0.4.2` reescrito con `git commit --amend`: pasó de ~778 MiB a
+  30 archivos (+3603/−1154).
+- `docs/BITACORA_IA.md`: esta entrada.
+
+### Comandos y resultados
+
+- `git push origin main` (intento previo) → rechazado:
+  `GH001: Large files detected`; `clang.exe` 120.95 MB y
+  `liblldb.dll`/`_lldb.exe` 123.84 MB superan el límite duro de 100 MB
+  (los avisos empiezan en 50 MB).
+- `git log --oneline origin/main..HEAD -- Androidsdk` → solo `4d9356be v0.4.2`
+  (1 commit pendiente, así que no hizo falta reescribir historia más antigua).
+- `git rm -r --cached --quiet Androidsdk` → ok;
+  `git ls-files Androidsdk | wc -l` → 0.
+- `git commit --amend --no-edit` → `669b2bd9 v0.4.2`, 30 archivos.
+- `git push origin main` → `629ff809..669b2bd9 main -> main` (exitoso).
+- Sin compilación ni tests: solo se tocó el índice, `.gitignore` y
+  documentación.
+
+### Decisiones
+
+- Reescribir el commit en vez de crear uno que borre los archivos: GitHub
+  valida todos los commits del push, así que el commit original con los
+  binarios habría seguido bloqueándolo.
+- No usar Git LFS para el NDK: es toolchain instalable con
+  `sdkmanager "ndk;29.0.14206865"`.
+- `--cached` para conservar el NDK en disco (se sigue usando para compilar
+  Android).
+
+### Pendiente / siguiente paso
+
+1. En otra máquina que compile Android, instalar el NDK con el SDK Manager.
+2. Opcional: recuperar ~800 MB locales con
+   `git reflog expire --expire=now --all && git gc --prune=now`
+   (commit viejo `4d9356be`).
+
+---
+
 ## 2026-12-06 · Documentación de memoria entre agentes
 
 **Agente:** SubQ Savant (OpenCode)
