@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Repositorio del proyecto
+    url: https://github.com/fernandezangjesus2908/SysDynamiCraft
+    about: Consulta el código, la documentación y las releases.
+  - name: Documentación
+    url: https://github.com/fernandezangjesus2908/SysDynamiCraft/tree/main/docs
+    about: Guías de uso, compilación, Android y Flatpak.

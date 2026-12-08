@@ -37,6 +37,11 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.1" date="2026-12-07">
+      <description>
+        <p>Mejoras móviles: panel único de control y scope, márgenes, historial con segundo exacto, paneo del scope y menú de comunidad.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-07">
       <description>
         <p>Laboratorio de péndulo simple e invertido con linealización por serie de Taylor, perturbaciones e idiomas finés, chino, alemán y coreano.</p>

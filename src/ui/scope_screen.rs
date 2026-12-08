@@ -179,11 +179,17 @@ pub fn draw_workspace(ui: &mut Ui, workspace: ScopeWorkspace<'_>) -> ScopeAction
                     *playing = false;
                     *selected = value;
                 }
-                ui.label(
-                    RichText::new(format!("t = {selected:.3} s"))
-                        .font(mono(8.6))
-                        .color(AMBER),
-                );
+                ui.label(RichText::new("t =").font(mono(8.6)).color(AMBER));
+                let mut exact = *selected;
+                let dv = egui::DragValue::new(&mut exact)
+                    .speed(0.01)
+                    .range(0.0..=t_end)
+                    .fixed_decimals(3)
+                    .suffix(" s");
+                if ui.add_sized(Vec2::new(86.0, 18.0), dv).changed() {
+                    *playing = false;
+                    *selected = exact;
+                }
                 if ui
                     .add(
                         Button::new(

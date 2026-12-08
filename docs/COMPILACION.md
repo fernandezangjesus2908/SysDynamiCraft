@@ -95,14 +95,14 @@ Herramientas:
 El resultado se puede ejecutar directamente:
 
 ```bash
-chmod +x dist/SysDynamiCraft-0.5.0-x86_64.AppImage
-./dist/SysDynamiCraft-0.5.0-x86_64.AppImage
+chmod +x dist/SysDynamiCraft-0.5.1-x86_64.AppImage
+./dist/SysDynamiCraft-0.5.1-x86_64.AppImage
 ```
 
 Si el sistema no tiene FUSE:
 
 ```bash
-./dist/SysDynamiCraft-0.5.0-x86_64.AppImage --appimage-extract-and-run
+./dist/SysDynamiCraft-0.5.1-x86_64.AppImage --appimage-extract-and-run
 ```
 
 ## Windows
@@ -178,8 +178,8 @@ básicos. No se usa en tiempo de ejecución.
 Para crear una release manualmente:
 
 ```bash
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.5.1
+git push origin v0.5.1
 ```
 
 ## Solución de problemas

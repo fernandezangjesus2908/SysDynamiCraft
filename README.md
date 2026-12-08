@@ -17,7 +17,7 @@
     <img src="https://github.com/fernandezangjesus2908/SysDynamiCraft/actions/workflows/release.yml/badge.svg" alt="Release">
   </a>
   <a href="https://github.com/fernandezangjesus2908/SysDynamiCraft/releases">
-    <img src="https://img.shields.io/github/v/release/fernandezangjesus2908/SysDynamiCraft?include_prereleases&label=release" alt="Última release">
+    <img src="https://img.shields.io/github/v/release/fernandezangjesus2908/SysDynamiCraft?include_prereleases&amp;label=release" alt="Última release">
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-4de1bf.svg" alt="Licencia MIT">
@@ -54,23 +54,23 @@ independientes de los mismos modelos.
 > Los binarios ya compilados no necesitan Rust, Julia ni un navegador.
 
 > [!NOTE]
-> **Versión actual:** `0.5.0` · **Última release publicada:** `v0.4.1` · **MSRV:** Rust `1.88`
+> **Versión actual:** `0.5.1` · **Última release publicada:** `v0.4.1` · **MSRV:** Rust `1.88`
 >
-> La `0.5.0` añade el laboratorio de péndulo y los idiomas finés, chino,
-> alemán y coreano. Los artefactos se generan localmente en `dist/` y no se
-> versionan; la publicación formal se hará al crear el tag `v0.5.0`.
+> La `0.5.1` añade mejoras móviles, historial con segundo exacto, paneo del
+> scope y menú de comunidad. Los artefactos se generan localmente en `dist/` y
+> no se versionan; la publicación formal se hará al crear el tag `v0.5.1`.
 
 ## Descargas
 
 | Plataforma | Artefacto | Estado |
 |---|---|---|
-| **Linux x86_64** | `SysDynamiCraft-0.5.0-x86_64.AppImage` · 6.4 MB | Generado en `dist/` · release pendiente |
+| **Linux x86_64** | `SysDynamiCraft-0.5.1-x86_64.AppImage` · 6.4 MB | Generado en `dist/` · release pendiente |
 | **Linux · Flatpak local** | `packaging/flatpak/` | Build local · no publicado en Flathub |
-| **Windows x86_64** | `SysDynamiCraft-0.5.0-windows-x86_64.exe` · 7.9 MB | Generado en `dist/` · release pendiente |
-| **Android 6.0+** | `SysDynamiCraft-0.5.0.apk` (debug) · target API 34 | Compilado · release pendiente de firma |
+| **Windows x86_64** | `SysDynamiCraft-0.5.1-windows-x86_64.exe` · 7.9 MB | Generado en `dist/` · release pendiente |
+| **Android 6.0+** | `SysDynamiCraft-0.5.1.apk` (debug) · target API 34 | Compilado · release pendiente de firma |
 | **Código fuente** | `cargo run --release` | Disponible en este repositorio |
 
-La release pública más reciente es **v0.4.1**. Hasta que se publique la `v0.5.0`,
+La release pública más reciente es **v0.4.1**. Hasta que se publique la `v0.5.1`,
 los binarios nuevos viven en `dist/`; las instrucciones para regenerarlos están
 en [docs/COMPILACION.md](docs/COMPILACION.md). También puedes consultar las
 [releases publicadas](https://github.com/fernandezangjesus2908/SysDynamiCraft/releases).
@@ -78,14 +78,14 @@ en [docs/COMPILACION.md](docs/COMPILACION.md). También puedes consultar las
 ### Linux · AppImage
 
 ```bash
-chmod +x dist/SysDynamiCraft-0.5.0-x86_64.AppImage
-./dist/SysDynamiCraft-0.5.0-x86_64.AppImage
+chmod +x dist/SysDynamiCraft-0.5.1-x86_64.AppImage
+./dist/SysDynamiCraft-0.5.1-x86_64.AppImage
 ```
 
 Si el sistema no tiene FUSE:
 
 ```bash
-./dist/SysDynamiCraft-0.5.0-x86_64.AppImage --appimage-extract-and-run
+./dist/SysDynamiCraft-0.5.1-x86_64.AppImage --appimage-extract-and-run
 ```
 
 ### Linux · Flatpak local
@@ -113,7 +113,7 @@ está en [docs/INSTALACION_FLATPAK.md](docs/INSTALACION_FLATPAK.md).
 
 ### Windows · EXE
 
-Descarga o copia `SysDynamiCraft-0.5.0-windows-x86_64.exe` y ejecútalo. Es un
+Descarga o copia `SysDynamiCraft-0.5.1-windows-x86_64.exe` y ejecútalo. Es un
 binario único; no requiere instalar Rust ni Visual Studio.
 
 ### Android · APK
@@ -282,6 +282,64 @@ de Taylor, control, osciloscopio y exportación.
   requiere un generador de script propio.
 - Los diálogos de archivo de `rfd` ya usan el portal; bajo Flatpak no se impone
   carpeta por defecto.
+
+## Novedades de la 0.5.1 · Mejoras móviles, scope y comunidad
+
+> **Estado:** implementado en la `0.5.1`. Incluye paneles móviles unificados,
+> márgenes, historial con segundo exacto, paneo del scope, zoom de escritorio y
+> menú de comunidad.
+
+### Móvil
+
+- **Control y scope unificados:** 4 paneles (`Física`, `Control y scope`,
+  `Análisis`, `Bloques`). El panel combinado muestra arriba la configuración de
+  control y debajo los scopes de lazo abierto y lazo de control, en un solo
+  scroll.
+- **Tamaño con márgenes:** el contenido va dentro de una tarjeta de ancho máximo
+  ~560 dp, centrada y con 12 dp de margen (8 dp en pantallas muy pequeñas),
+  respetando la barra de estado y los gestos del sistema.
+- **Arrastre táctil de bloques:** selector `Mover` / `Desplazar` en el diagrama.
+  En `Mover`, un dedo arrastra el bloque; en `Desplazar`, un dedo mueve el
+  lienzo. En escritorio el comportamiento del ratón no cambia.
+
+### Escritorio y móvil
+
+- **Historial con segundo exacto:** campo numérico `t = [12.345] s`, limitado
+  al rango real de la traza, con `Ir` o Enter. Activa el historial y sincroniza
+  los dos scopes.
+- **Paneo del scope sin historial:** arrastrar horizontalmente cualquiera de los
+  scopes para desplazar la ventana temporal sin pausar la simulación. Ambos
+  comparten ventana; `Volver a vivo` o doble clic restaura el seguimiento. Solo
+  en `Scope` y `Control`.
+- **Calibrar zoom (solo escritorio):** botón en la barra superior con
+  `Restablecer al 100 %`, `Ajustar a la ventana` y un slider manual de 75–150 %.
+
+### GitHub y comunidad
+
+- **Menú Ayuda / Comunidad** en la app de escritorio, desde la barra superior.
+  En móvil, los enlaces de comunidad están disponibles en este README.
+- Opciones: GitHub del proyecto, reportar un error, sugerir una mejora, ver
+  issues y Acerca de.
+- Los reportes se abren en GitHub Issues con versión, sistema operativo y
+  laboratorio prellenados. Sin telemetría ni envío automático. En Android, si el
+  navegador no se abre, se muestra la URL con un botón **Copiar**.
+
+### Criterios de aceptación
+
+- Móvil: 4 paneles y Control + Scope en una sola pantalla, con márgenes visibles.
+- Móvil: mover bloques con el dedo y desplazar el lienzo sin mezclar gestos.
+- Historial: segundo exacto funcional y sincronizado con ambos scopes.
+- Scope: paneo sin historial y `Volver a vivo`.
+- Escritorio: zoom visible y funcional; ausente en móvil.
+- Comunidad: menú y enlaces de GitHub/issues funcionando.
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
+  y `cargo run -- --check` en verde.
+
+### Fuera de alcance
+
+- Generador Julia ODE/Taylor propio (sigue pendiente de la 0.5.0).
+- Flathub (manifiesto humano, historial y release estable).
+- Cambios de modelo físico o nuevos laboratorios.
 
 ## Laboratorios
 
@@ -589,6 +647,18 @@ La validación Julia no forma parte del binario: es una segunda implementación
 independiente para comprobar ganancias DC, estabilidad y frecuencias naturales.
 La CI ejecuta además `cargo fmt --check`, `cargo clippy`, los tests y `--check`
 en Linux, y compila el EXE de Windows.
+
+## Comunidad y soporte
+
+- **Repositorio:** [github.com/fernandezangjesus2908/SysDynamiCraft](https://github.com/fernandezangjesus2908/SysDynamiCraft)
+- **Issues abiertos:** [github.com/fernandezangjesus2908/SysDynamiCraft/issues](https://github.com/fernandezangjesus2908/SysDynamiCraft/issues)
+- **Reportar un error:** [abrir un issue de bug](https://github.com/fernandezangjesus2908/SysDynamiCraft/issues/new?template=bug_report.md)
+- **Sugerir una mejora:** [abrir un issue de mejora](https://github.com/fernandezangjesus2908/SysDynamiCraft/issues/new?template=feature_request.md)
+
+Al reportar, incluye la versión, el sistema operativo, el laboratorio y los pasos
+para reproducir el problema. No publiques datos personales. El menú
+**Ayuda / Comunidad** de la app abrirá estos enlaces con el contexto básico
+prellenado.
 
 ## Licencia
 

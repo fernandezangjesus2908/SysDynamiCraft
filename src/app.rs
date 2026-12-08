@@ -44,17 +44,15 @@ enum GlobalView {
 enum MobilePane {
     #[default]
     Physics,
-    Controls,
-    Scope,
+    ControlScope,
     Analysis,
     Diagram,
 }
 
 impl MobilePane {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 4] = [
         Self::Physics,
-        Self::Controls,
-        Self::Scope,
+        Self::ControlScope,
         Self::Analysis,
         Self::Diagram,
     ];
@@ -62,8 +60,7 @@ impl MobilePane {
     fn label(self) -> &'static str {
         match self {
             Self::Physics => "Física",
-            Self::Controls => "Control",
-            Self::Scope => "Scope",
+            Self::ControlScope => "Control y scope",
             Self::Analysis => "Análisis",
             Self::Diagram => "Bloques",
         }
@@ -887,6 +884,63 @@ impl SysDynamicsApp {
                     }
 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.menu_button(
+                            RichText::new("Zoom").font(semi(9.0)).color(MUTED),
+                            |ui| {
+                                let mut zoom = ui.ctx().zoom_factor();
+                                if ui
+                                    .add(
+                                        egui::Slider::new(&mut zoom, 0.75..=1.5)
+                                            .text("Escala"),
+                                    )
+                                    .changed()
+                                {
+                                    ui.ctx().set_zoom_factor(zoom);
+                                }
+                                if ui.button("100 %").clicked() {
+                                    ui.ctx().set_zoom_factor(1.0);
+                                }
+                                if ui.button("Ajustar a la ventana").clicked() {
+                                    let s = ui.ctx().screen_rect().size();
+                                    let factor = (s.x / 1280.0)
+                                        .min(s.y / 700.0)
+                                        .clamp(0.75, 1.5);
+                                    ui.ctx().set_zoom_factor(factor);
+                                }
+                            },
+                        );
+                        ui.add_space(4.0);
+                        ui.menu_button(
+                            RichText::new("?").font(semi(10.5)).color(CYAN),
+                            |ui| {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "SysDynamiCraft {}",
+                                        env!("CARGO_PKG_VERSION")
+                                    ))
+                                    .font(semi(9.0))
+                                    .color(TEXT),
+                                );
+                                ui.separator();
+                                ui.hyperlink_to(
+                                    "GitHub del proyecto",
+                                    "https://github.com/fernandezangjesus2908/SysDynamiCraft",
+                                );
+                                ui.hyperlink_to(
+                                    "Reportar un error",
+                                    "https://github.com/fernandezangjesus2908/SysDynamiCraft/issues/new?labels=bug",
+                                );
+                                ui.hyperlink_to(
+                                    "Sugerir una mejora",
+                                    "https://github.com/fernandezangjesus2908/SysDynamiCraft/issues/new?labels=enhancement",
+                                );
+                                ui.hyperlink_to(
+                                    "Ver issues abiertos",
+                                    "https://github.com/fernandezangjesus2908/SysDynamiCraft/issues",
+                                );
+                            },
+                        );
+                        ui.add_space(6.0);
                         let mut lang = self.lang;
                         egui::ComboBox::from_id_salt("language")
                             .width(46.0)
@@ -1495,13 +1549,17 @@ impl SysDynamicsApp {
         let portrait = ctx.screen_rect().width() < 700.0;
         self.draw_mobile_top(ctx);
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(BG).inner_margin(Margin::same(8)))
-            .show(ctx, |ui| match self.mobile_pane {
-                MobilePane::Physics => self.draw_mobile_physics(ui, portrait),
-                MobilePane::Controls => self.draw_mobile_controls(ui),
-                MobilePane::Scope => self.draw_mobile_scope(ui, portrait),
-                MobilePane::Analysis => self.draw_mobile_analysis(ui),
-                MobilePane::Diagram => self.draw_mobile_diagram(ui),
+            .frame(Frame::new().fill(BG).inner_margin(Margin::same(12)))
+            .show(ctx, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.set_max_width(560.0);
+                    match self.mobile_pane {
+                        MobilePane::Physics => self.draw_mobile_physics(ui, portrait),
+                        MobilePane::ControlScope => self.draw_mobile_control_scope(ui, portrait),
+                        MobilePane::Analysis => self.draw_mobile_analysis(ui),
+                        MobilePane::Diagram => self.draw_mobile_diagram(ui),
+                    }
+                });
             });
     }
 
@@ -1561,7 +1619,7 @@ impl SysDynamicsApp {
                                     }
                                     self.mobile_pane = pane;
                                     self.global_view = match pane {
-                                        MobilePane::Scope => GlobalView::Scope,
+                                        MobilePane::ControlScope => GlobalView::Scope,
                                         MobilePane::Diagram => GlobalView::Diagram,
                                         _ => GlobalView::Systems,
                                     };
@@ -1769,10 +1827,10 @@ impl SysDynamicsApp {
         self.history = history;
     }
 
-    fn draw_mobile_controls(&mut self, ui: &mut Ui) {
+    fn draw_mobile_control_scope(&mut self, ui: &mut Ui, portrait: bool) {
         let lab = self.lab;
         egui::ScrollArea::vertical()
-            .id_salt("mobile-controls")
+            .id_salt("mobile-control-scope")
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -1793,6 +1851,15 @@ impl SysDynamicsApp {
                     &mut self.hydraulic,
                     &mut self.pendulum,
                     true,
+                );
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(6.0);
+                let scope_height = if portrait { 560.0 } else { 380.0 };
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), scope_height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| self.draw_mobile_scope(ui, portrait),
                 );
             });
         let new_order = self.active_order();
@@ -1975,7 +2042,7 @@ impl eframe::App for SysDynamicsApp {
             // retrato como en apaisado, sin las tres columnas del escritorio.
             self.refresh_active();
             self.ensure_control_cache();
-            if self.mobile_pane == MobilePane::Scope {
+            if self.mobile_pane == MobilePane::ControlScope {
                 self.ensure_scope_shadow();
             }
             self.advance_active(wall_dt);
@@ -2797,16 +2864,21 @@ fn draw_scope_card(
             .show_value(false)
             .trailing_fill(true);
         if child
-            .add_sized(Vec2::new((strip.width() - 150.0).max(90.0), 18.0), slider)
+            .add_sized(Vec2::new((strip.width() - 230.0).max(70.0), 18.0), slider)
             .changed()
         {
             *selected = value;
         }
-        child.label(
-            RichText::new(format!("{value:.3} s · AHORA"))
-                .font(mono(8.4))
-                .color(AMBER),
-        );
+        let mut exact = value;
+        let dv = egui::DragValue::new(&mut exact)
+            .speed(0.01)
+            .range(lo..=hi)
+            .fixed_decimals(3)
+            .suffix(" s");
+        if child.add_sized(Vec2::new(86.0, 18.0), dv).changed() {
+            *selected = exact;
+        }
+        child.label(RichText::new("· AHORA").font(mono(8.4)).color(AMBER));
     }
     if toggle_history {
         *history = Some(t_end);
@@ -2824,7 +2896,20 @@ fn draw_scope_card(
     let main_w = (body.width() * 0.68 - gap).max(80.0);
     let main_rect = Rect::from_min_size(body.min, Vec2::new(main_w, body.height()));
     let phase_rect = Rect::from_min_max(egui::pos2(main_rect.right() + gap, body.top()), body.max);
-    let response = ui.interact(main_rect, ui.id().with("live-scope"), Sense::hover());
+    let response = ui.interact(
+        main_rect,
+        ui.id().with("live-scope"),
+        Sense::click_and_drag(),
+    );
+    if response.dragged() {
+        let sec_per_px = time_window / main_rect.width().max(1.0) as f64;
+        let dt = -response.drag_delta().x as f64 * sec_per_px;
+        let hi = t_end.max(t_start + 0.001);
+        match history.as_mut() {
+            Some(selected) => *selected = (*selected + dt).clamp(t_start, hi),
+            None => *history = Some((t_end + dt).clamp(t_start, hi)),
+        }
+    }
     let style = ScopeStyle {
         lab,
         window: time_window,

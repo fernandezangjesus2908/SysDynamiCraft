@@ -4,6 +4,25 @@ Todas las versiones relevantes de SysDynamiCraft se documentan aquí. El
 formato sigue, de forma pragmática, [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
+## [0.5.1] — 2026-12-07
+
+### Añadido
+- Vista móvil con panel único de **Control y scope** y navegación de 4 paneles.
+- Márgenes y ancho máximo de tarjeta en móvil.
+- Historial con entrada numérica de segundos exactos.
+- Paneo horizontal del scope sin activar el historial y botón «Volver a vivo».
+- Selector **Mover / Desplazar** para arrastrar bloques con el dedo.
+- Botón de calibración de zoom en escritorio.
+- Menú **Ayuda / Comunidad** con enlaces al repositorio, issues y formularios.
+- Plantillas de issue para errores y sugerencias.
+
+### Cambiado
+- README actualizado con la 0.5.1 y la sección «Comunidad y soporte».
+- Versión 0.5.1.
+
+### Nota
+- El generador Julia ODE/Taylor del péndulo sigue pendiente; CSV y el resto de la app funcionan.
+
 ## [0.5.0] — 2026-12-07
 
 ### Añadido

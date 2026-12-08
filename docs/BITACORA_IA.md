@@ -5,6 +5,81 @@ reciente va arriba. Instrucciones para agentes: [`AGENTS.md`](../AGENTS.md).
 
 ---
 
+## 2026-12-07 · v0.5.1: mejoras móviles, scope y comunidad
+
+**Agente:** DeepSeek V4.1 Flash (OpenCode)
+**Estado:** completado (implementación, artefactos y commit)
+**Versión:** 0.5.1
+**Resumen:** Se implementaron los cambios de la 0.5.1: panel móvil único de control y scope, márgenes, historial con segundo exacto, paneo del scope, zoom de escritorio, menú de comunidad y plantillas de issues. Se generaron AppImage, EXE y APK.
+
+### Objetivo
+- Mejorar la experiencia móvil y el control del osciloscopio.
+- Añadir un canal de errores y sugerencias vía GitHub.
+- Publicar los artefactos de la 0.5.1.
+
+### Cambios
+- `src/app.rs`: `MobilePane` con 4 paneles; `draw_mobile_control_scope`; márgenes 12 dp y ancho máximo 560; `DragValue` para segundos exactos; arrastre del scope; menús Zoom y Ayuda/Comunidad en escritorio.
+- `src/ui/scope_screen.rs`: input numérico de segundos y botón volver a vivo.
+- `src/ui/block_diagram.rs`: `ScrollSource.drag = false` para arrastrar bloques con el dedo; el lienzo se desplaza con la barra.
+- `.github/ISSUE_TEMPLATE/`: plantillas de bug, mejora y configuración.
+- `README.md`: sección 0.5.1, enlaces de comunidad, corrección de `&amp;` y textos.
+- `CHANGELOG.md`, `Cargo.toml`, `Cargo.lock`, metainfo y guías: versión 0.5.1.
+- Fuentes CJK y laboratorio de péndulo se mantienen de la 0.5.0.
+
+### Comandos y resultados
+- `cargo fmt --check` → OK; `cargo test --lib` → 52 passed; `cargo clippy --all-targets -- -D warnings` → limpio; `cargo run -- --check` → OK.
+- AppImage: `dist/SysDynamiCraft-0.5.1-x86_64.AppImage`, 6.4 MB, SHA-256 `37a3511d85866e6f9fdae2ec4ff650e36939f387a76f9702abe040c1484bea7c`; `--check` OK.
+- EXE: `dist/SysDynamiCraft-0.5.1-windows-x86_64.exe`, 7.9 MB, SHA-256 `30ad062650b5e6e856a33b1b4e2b2ee5759a7fc5f0ef2d2f8ba93b44ec1788d6`; PE32+ x86-64; strings 0.5.1.
+- APK: `dist/SysDynamiCraft-0.5.1.apk`, 175 MB, SHA-256 `e5235a83a8a3acb7a21363d52344455e8ac31a20b1e0b526929d093bfac6edab`; versionName 0.5.1, ABIs arm64-v8a + armeabi-v7a.
+
+### Decisiones
+- El menú de comunidad se dejó en escritorio; en móvil se enlaza desde el README para no añadir un popup extra.
+- El arrastre táctil de bloques usa `ScrollSource.drag = false`; el lienzo se mueve con la barra.
+- Los binarios quedan en `dist/` y no se versionan.
+
+### Pendiente / siguiente paso
+1. Probar el APK en un dispositivo Android y revisar CJK en pantalla real.
+2. Generador Julia ODE/Taylor propio (sigue usando la TF linealizada).
+3. Flathub: manifiesto humano, historial y release estable.
+
+### Bloqueos
+- Ninguno. Commit `v0.5.1` y push ligero sin binarios.
+
+## 2026-12-07 · Plan de la 0.5.1 documentado en README
+
+**Agente:** DeepSeek V4.1 Flash (OpenCode)
+**Estado:** completado (documentación); implementación no iniciada
+**Versión:** 0.5.0 (plan para 0.5.1)
+**Resumen:** Se documentó en el README el alcance de la 0.5.1: unificación de
+Control y Scope en móvil, márgenes, arrastre táctil de bloques, input numérico
+de historial, paneo del scope, calibración de zoom y menú de comunidad/GitHub.
+No se modificó código.
+
+### Objetivo
+- Dejar por escrito el plan de la 0.5.1 antes de implementarlo.
+
+### Cambios
+- `README.md`: nuevas secciones **Próxima versión 0.5.1** y **Comunidad y soporte**.
+- `docs/BITACORA_IA.md`: esta entrada.
+
+### Comandos y resultados
+- `git diff --check` → sin errores.
+- `git status --short` → solo `README.md` y `docs/BITACORA_IA.md` modificados;
+  `flathub.wiki/` sigue sin tocar.
+
+### Decisiones
+- La 0.5.1 se limita a UI/UX; no cambia modelos físicos ni añade dependencias.
+- Los reportes de error y sugerencias se abren en GitHub Issues; no hay
+  telemetría ni envío automático.
+
+### Pendiente / siguiente paso
+1. Implementar la 0.5.1 en Build.
+2. Crear `.github/ISSUE_TEMPLATE/` y el menú Ayuda / Comunidad.
+3. Actualizar versión, CHANGELOG, metainfo y guías.
+
+### Bloqueos
+- Ninguno.
+
 ## 2026-12-07 · Artefactos de la 0.5.0 generados
 
 **Agente:** DeepSeek V4.1 Flash (OpenCode)

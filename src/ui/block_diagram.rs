@@ -1477,9 +1477,9 @@ fn draw_closed_loop(
         .auto_shrink([false, true])
         .scroll_source(egui::scroll_area::ScrollSource {
             scroll_bar: true,
-            // En táctil se arrastra para recorrer el lienzo; con ratón el
-            // arrastre mueve los bloques y queda la barra de desplazamiento.
-            drag: ui.input(|i| i.any_touches()),
+            // El arrastre mueve bloques también en táctil; el lienzo se
+            // desplaza con la barra para no robar el gesto al nodo.
+            drag: false,
             mouse_wheel: false,
         })
         .show(ui, |ui| {
